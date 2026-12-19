@@ -63,6 +63,22 @@ pub(crate) fn scenario(bytes: &[u8]) -> Result<(), TestCaseError> {
     }
     let mut buf = TextBuffer::from_text(&text)?;
     let mut view = SelectionSet::new(buf.view(), Byte(0))?;
+    for policy in [
+        WordPolicy::Natural,
+        WordPolicy::Identifier("_"),
+        WordPolicy::Subword("_-"),
+    ] {
+        let mut v = view.clone();
+        while v.primary().selection.head.byte < buf.view().end() {
+            let start = v.primary().selection.head.byte;
+            v.move_by(buf.view(), Motion::Word(Forward, policy), 1, false)?;
+            let end = v.primary().selection.head.byte;
+            prop_assert!(end > start && edges(&text).contains(&end.0));
+            let mut back = v.clone();
+            back.move_by(buf.view(), Motion::Word(Backward, policy), 1, false)?;
+            prop_assert_eq!(back.primary().selection.head.byte, start);
+        }
+    }
     for block in bytes.chunks(12).take(16) {
         let previous = buf.snapshot();
         let old = text.clone();

@@ -114,6 +114,20 @@ fn scalar_goals_tabs_clipping_lines_and_columns() -> Result<(), Error> {
 }
 
 #[test]
+fn word_run_crosses_chunks_and_stops_before_crlf() -> Result<(), Error> {
+    let token = "x".repeat(2048) + "A\u{301}Я";
+    let b = TextBuffer::from_text(&(token.clone() + "\r\nmore"))?;
+    let mut v = SelectionSet::new(b.view(), Byte(0))?;
+    v.move_by(b.view(), Motion::Word(Forward, IDENT), 1, false)?;
+    assert_eq!(at(&v), Byte(token.len()));
+    v.move_by(b.view(), Motion::Word(Forward, IDENT), 1, false)?;
+    assert_eq!(at(&v), Byte(token.len() + 2));
+    v.move_by(b.view(), Motion::Word(Backward, IDENT), 2, false)?;
+    assert_eq!(at(&v), Byte(0));
+    Ok(())
+}
+
+#[test]
 fn policies_and_subword_symmetry() -> Result<(), Error> {
     for (text, policy, parts) in [
         ("getUserName", PART, vec!["get", "User", "Name"]),

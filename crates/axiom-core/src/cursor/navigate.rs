@@ -115,6 +115,17 @@ impl WordPolicy<'_> {
         }
         let prev = step(s, pos, Direction::Backward)?;
         let (a, b) = (first(s, prev)?, first(s, pos)?);
+        self.split_pair(s, prev, pos, a, b)
+    }
+
+    fn split_pair(
+        self,
+        s: &Snapshot,
+        prev: Byte,
+        pos: Byte,
+        a: char,
+        b: char,
+    ) -> Result<bool, Error> {
         let kind = self.kind(s, prev, a)?;
         if kind != self.kind(s, pos, b)? {
             return Ok(true);
@@ -140,6 +151,23 @@ impl WordPolicy<'_> {
     ) -> Result<Byte, Error> {
         self.check()?;
         loop {
+            // Starting at a verified edge, two adjacent ASCII scalars always
+            // have a grapheme break except CRLF. Reuse one leaf for the run.
+            // At a seam or non-ASCII scalar the contextual iterator takes over.
+            if dir == Direction::Forward && at < s.end() {
+                let (chunk, start, ..) = s.text.chunk_at_byte(at.0);
+                for pair in chunk.as_bytes()[at.0 - start..].windows(2) {
+                    if !pair.is_ascii() || pair == b"\r\n" {
+                        break;
+                    }
+                    charge(fuel)?;
+                    let next = Byte(at.0 + 1);
+                    if self.split_pair(s, at, next, char::from(pair[0]), char::from(pair[1]))? {
+                        return Ok(next);
+                    }
+                    at = next;
+                }
+            }
             charge(fuel)?;
             at = step(s, at, dir)?;
             if self.separates(s, at)? {
