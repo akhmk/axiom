@@ -1,0 +1,18 @@
+[advisories]
+version = 2
+ignore = []
+
+[licenses]
+version = 2
+allow = ["MIT"]
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# No third-party sources exist today. Review a registry before allowing it.
+allow-registry = []
+allow-git = []

@@ -20,3 +20,4 @@ Recorded 2026-12-19. Accepted means a design invariant selected for this proposa
 |[014](014.md)|Persistent state|Proposed|
 |[015](015.md)|Managed policy|Accepted|
 |[016](016.md)|Remote placement|Deferred|
+|[017](017.md)|CLI-only engineering milestone before M2|Accepted for Phase 03 scope only|

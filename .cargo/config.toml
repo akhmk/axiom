@@ -1,0 +1,2 @@
+[alias]
+axiom-graph = "tree --workspace --locked --offline --edges normal,build,dev"

@@ -1,0 +1,26 @@
+# AXIOM
+
+AXIOM is an early-stage project for a native, local-first development environment. This milestone ships a small Rust executable for checking packaging and command behavior. It does not open files or present an editor, and it has no account, telemetry, GUI or third-party production dependencies.
+
+## Build and run
+
+Install the native prerequisites in [development setup](docs/engineering/DEVELOPMENT_SETUP.md). With rustup available, this checkout selects the pinned toolchain.
+
+```text
+cargo build --workspace --locked --offline
+cargo run --locked --offline --bin axiom -- --help
+cargo run --locked --offline --bin axiom -- --version
+cargo test --workspace --locked --offline
+```
+
+For conventions and checks see [contributing](CONTRIBUTING.md). For the reviewed design and remaining experiments see [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [progress](PROGRESS.md). See [security reporting](SECURITY.md) for sensitive issues.
+
+|Path|Purpose|
+|---|---|
+|`crates/axiom-app/`|Single workspace package: executable, small CLI library and tests|
+|`docs/architecture/`, `docs/adr/`|Architecture and decision records, including unvalidated proposals|
+|`docs/engineering/`|Development, CI, dependency, quality and performance practices|
+|`experiments/`|Standalone design probes, not production code|
+|`.github/workflows/`|Cross-platform validation and dependency policy|
+
+The existing [MIT license](LICENSE) is unchanged. AXIOM is a working name; no trademark clearance is claimed.
