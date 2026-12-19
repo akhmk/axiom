@@ -2,7 +2,7 @@
 
 ## Before work
 
-- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 05 ends with the headless buffer. No Phase 06 work without explicit authorization.
+- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 06 ends with headless cursor and selection operations. No Phase 07 work without explicit authorization.
 - Check the Phase 01 dependency and reviewed Phase 02 history against origin before branching. Keep stacked changes focused. Do not merge automatically.
 - Inspect Git status, diff, branch, upstream and relevant files. Preserve existing user changes, untracked files, settings and [license](LICENSE). Never reset, clean, overwrite unrelated work, rewrite published history or force-push. Stage explicit paths and review the staged diff. Confirm the intended repository before publishing. No secrets, personal paths or private data in commits.
 - Work on one testable milestone. State the invariant, failing scenario and acceptance test before implementation. Avoid opportunistic dependencies, broad rewrites and unrelated formatting.
@@ -26,6 +26,8 @@ Keep the CLI independent and the benchmark tool downstream of core only through 
 Read the [buffer contract](docs/engineering/TEXT_BUFFER.md) before changing text or coordinates. Keep Ropey private with LF-only metrics. No clamping, implicit normalization, unbounded snapshot retention or live writes by readers. Use the exact Version from the base snapshot. Validate the full batch before publishing and test CRLF seams, stale revisions, old roots and differential replay. Run Unicode conformance and bounded fuzz targets separately. Preserve failing seeds without committing user input.
 
 Keep the [allocation and coverage probes](experiments/phase-05/README.md) in disposable packages outside the workspace. Use ordinary release binaries for timing. Check mixed batches with byte-identical replacements for both conflicts and redundant tree updates.
+
+Read the [cursor contract](docs/engineering/CURSOR_ENGINE.md) before changing interaction state. Keep sets per view and validate both endpoints against the originating snapshot. Preserve anchor, primary identity and independent affinity. Use the buffer batch writer and prepare the resulting view before publication. Test adjacent replacements, new cluster seams, stale views and the independent flat model. Keep layout units out of logical scalar columns.
 
 ## Verification and handoff
 

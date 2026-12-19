@@ -1,5 +1,15 @@
 # Running the Phase 04 tools
 
+## Phase 06 cursor measurements
+
+The [cursor workload](../../benchmarks/src/cursor.rs) reuses the buffer feature, monotonic sampler, platform metadata and nearest-rank statistics. [Commands and observations](CURSOR_ENGINE.md) describe release reproduction. AXIOM-CURSOR 1 is separate from CLI results. Each summary gives mixed_COUNT, document bytes, operation, n, median ns, p95 ns, p99 ns and aggregate units per second. Units are affected entries except for occurrences, which uses scanned bytes. The next raw_ns row retains every timed sample in order. Never feed this format to the CLI baseline reader.
+
+Use a deterministic 32-byte row containing getUserName, a Kazakh letter, a modified ZWJ emoji and CRLF. The last row substitutes marker_case for the identifier. Evenly spaced cursors start in distinct earlier rows. Occurrences scan for the final marker. Standard sizes are 10 and 100 KiB, 1 and 10 MiB, with counts 1, 10, 100 and 1,000 when enough rows exist. Smoke uses 10 KiB with 1 and 10 entries. Stress uses 100 MiB and adds 10,000 entries. Each run has a 240 s sample-loop deadline. Large runs require explicit invocation and memory headroom.
+
+One warm-up per cell. Time 1,000 single-entry operations, 100 at other counts except 10 at 10,000 entries. Full literal scans use 100 samples through 100 KiB, 10 at 1 MiB and 3 above. Normalization includes validating reversed input. Movement excludes fixture cloning. Insert and delete time application of a prepared plan, including successor carets. Remap measures an independent view. Check expected heads, restored selections and original bytes outside timed spans. These component figures exclude input dispatch, UI, history and presentation.
+
+## Phase 04 CLI measurements
+
 Phase 05 requires one provisioning step, `cargo fetch --locked`, before offline workspace builds. The optional [buffer measurements](TEXT_BUFFER.md) reuse fixture generation, process observations and statistics, with an independent output format. The following CLI-only instructions describe the Phase 04 workload.
 
 The Rust-only `benchmarks/` package (`axiom-bench`) is a developer tool, not an application dependency. It launches only the sibling `axiom` binary. Use a trusted clean checkout and an unsynced native target directory. Never substitute a different executable. No network, administrator rights, external crates, external database, GUI, or OS configuration change is needed. Build both binaries together:

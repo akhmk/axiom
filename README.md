@@ -1,6 +1,6 @@
 # AXIOM
 
-AXIOM is an early-stage native, local-first development environment. Phase 05 adds a [headless Rust text buffer](docs/engineering/TEXT_BUFFER.md). The independent CLI checks packaging and command behavior. It does not open files or present an editor.
+AXIOM is an early-stage native, local-first development environment. The [headless Rust text buffer](docs/engineering/TEXT_BUFFER.md) supports [logical navigation and multi-cursor editing](docs/engineering/CURSOR_ENGINE.md). The independent CLI checks packaging and command behavior. It does not open files or present an editor.
 
 ## Build and run
 
@@ -19,7 +19,7 @@ For conventions and checks see [contributing](CONTRIBUTING.md). For the reviewed
 |Path|Purpose|
 |---|---|
 |`crates/axiom-app/`|Native executable, small CLI library and tests|
-|`crates/axiom-core/`|Versioned Rust text library and differential tests|
+|`crates/axiom-core/`|Versioned text, per-view selections, editing plans and differential tests|
 |`benchmarks/`|Independent Rust [benchmark runner and synthetic fixture generator](docs/engineering/BENCHMARKING.md)|
 |`docs/architecture/`, `docs/adr/`|Architecture and decision records, including unvalidated proposals|
 |`docs/engineering/`|Development, CI, dependency, quality and performance practices|
