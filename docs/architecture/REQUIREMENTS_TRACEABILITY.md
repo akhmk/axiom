@@ -1,5 +1,7 @@
 # Product requirement coverage
 
+Phase 04 [measurement infrastructure](../engineering/BENCHMARKING.md) exercises only CLI launch, held CLI resources and developer tooling. It does not satisfy editor product budgets, interactive readiness, text correctness or E1–E4.
+
 [PRD](../product/PRD.md) IDs and milestones remain authoritative. ADR numbers refer to the [decision register](../adr/README.md). Acceptance summaries below supplement full original thresholds. Stages after M2 indicate planned delivery, not current implementation. E1–E4 are [validation gates](TESTING_STRATEGY.md). Each entry requires review before implementation.
 
 |PRD|Stage|Owner and ADR|Dependency|Security constraint|Performance focus|Acceptance and verification|

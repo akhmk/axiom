@@ -4,11 +4,44 @@ use std::process::{Command, Output};
 
 fn invoke(args: &[&str], log_level: Option<&str>) -> std::io::Result<Output> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_axiom"));
-    command.args(args).env_remove("AXIOM_LOG");
+    command
+        .args(args)
+        .env_remove("AXIOM_LOG")
+        .env_remove("AXIOM_BENCH_HOLD");
     if let Some(value) = log_level {
         command.env("AXIOM_LOG", value);
     }
     command.output()
+}
+
+#[cfg(feature = "bench-probe")]
+#[test]
+fn probe_exits_on_pipe_eof() -> std::io::Result<()> {
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_axiom"))
+        .arg("--version")
+        .env("AXIOM_BENCH_HOLD", "v1")
+        .env_remove("AXIOM_LOG")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    drop(child.stdin.take());
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while child.try_wait()?.is_none() {
+        if std::time::Instant::now() >= end {
+            child.kill()?;
+            child.wait()?;
+            return Err(std::io::Error::other("held child did not cancel on EOF"));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let out = child.wait_with_output()?;
+    assert!(out.status.success());
+    assert_eq!(
+        out.stdout,
+        format!("AXIOM {}\nAXIOM-HOLD-v1\n", axiom_app::VERSION).as_bytes()
+    );
+    Ok(())
 }
 
 #[test]

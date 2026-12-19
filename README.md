@@ -17,7 +17,8 @@ For conventions and checks see [contributing](CONTRIBUTING.md). For the reviewed
 
 |Path|Purpose|
 |---|---|
-|`crates/axiom-app/`|Single workspace package: executable, small CLI library and tests|
+|`crates/axiom-app/`|Native executable, small CLI library and tests|
+|`benchmarks/`|Independent Rust [benchmark runner and synthetic fixture generator](docs/engineering/BENCHMARKING.md)|
 |`docs/architecture/`, `docs/adr/`|Architecture and decision records, including unvalidated proposals|
 |`docs/engineering/`|Development, CI, dependency, quality and performance practices|
 |`experiments/`|Standalone design probes, not production code|

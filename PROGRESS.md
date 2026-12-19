@@ -1,7 +1,15 @@
 # AXIOM • handoff, 2026-12-19
 
 
-**Current status: Phase 03 engineering foundation validated locally on Windows.** Remote CI and review are separate gates. Phase 04 has not started.
+**Current status: Phase 04 measurement infrastructure in validation.** No editor or Phase 05 work.
+
+## Phase 04 audit and handoff
+
+- Base: merged [Phase 03 PR #3](https://github.com/akhmk/axiom/pull/3), `main` at `ce85e05`, contains `28e3d5a`. [Phase 03 CI](https://github.com/akhmk/axiom/actions/runs/50502165413) passed all three native lanes and dependency policy; [merged main CI](https://github.com/akhmk/axiom/actions/runs/50502291429) passed. Local work uses `feature/phase-04-benchmarks` with the merged main as its direct base.
+- Language audit (2026-12-19): before PR #3, default main `96f3290` had no Rust source, manifests or lockfile; exactly two legitimate dependency-free Node architecture probes, `coordinates.mjs` and `recovery.mjs` (1,090 + 1,829 bytes). They model Unicode offsets and crash-recovery outcomes, not an application. Development tip `28e3d5a` added 8,228 bytes across three Rust source files, workspace manifests and lockfile. After merge, main contains them too. Around 15:13 UTC the public GitHub languages API still returned only JavaScript, 2,919 bytes. This matches the former default-branch tree; [Linguist analyzes and caches the default branch asynchronously](https://github.com/github-linguist/linguist/blob/main/docs/how-linguist-works.md). There was no JS application, TypeScript/package.json, frontend framework or vendored implementation. No Linguist overrides: .gitattributes handles line endings. Probes retained.
+- Developer tool `axiom-bench` and native `axiom-app` are separate, standard-library-only packages; neither depends on the other. See [commands and schema](docs/engineering/BENCHMARKING.md), [methodology and Phase 05 fixture contract](docs/engineering/PERFORMANCE_METHODOLOGY.md), [budgets](docs/engineering/PERFORMANCE_BUDGETS.md), [profiling](docs/engineering/PROFILING.md), [regression review](docs/engineering/PERFORMANCE_REGRESSION_POLICY.md) and [fair comparisons](docs/engineering/COMPETITIVE_BENCHMARKS.md). The owner's Phase 04 brief inserts a measurement milestone before M2; the document core is Phase 05. ADR 017 and the E1–E4 adoption gates are unchanged.
+- Warm version-process startup and a separate gated held-process resource probe are the only native workloads. Immutable local result files; no user metadata or raw laptop observations published. No assertion about graphical startup, idle editor memory, sustained FPS, competitive performance or E1. Future editor subsystems remain unimplemented.
+
 
 ## Phase 03 handoff
 

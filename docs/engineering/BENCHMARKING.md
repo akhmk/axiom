@@ -1,0 +1,33 @@
+# Running the Phase 04 tools
+
+The Rust-only `benchmarks/` package (`axiom-bench`) is a developer tool, not an application dependency. It launches only the sibling `axiom` binary. Use a trusted clean checkout and an unsynced native target directory. Never substitute a different executable. No network, administrator rights, external crates, external database, GUI, or OS configuration change is needed. Build both binaries together:
+
+```text
+cargo build --workspace --release --locked --offline --features bench-probe
+```
+
+Change to the directory containing those two binaries (normally `target/release`), then run the following; on Windows, use `.\axiom-bench.exe` instead of `./axiom-bench`. All output names must be new; the working directory must have space. Alternatively use absolute paths for the binaries and write to your own empty scratch directory.
+
+```text
+./axiom-bench run trial.tsv 10
+./axiom-bench validate trial.tsv
+./axiom-bench report trial.tsv
+./axiom-bench baseline trial.tsv smoke-reference.tsv
+./axiom-bench compare smoke-reference.tsv trial.tsv markdown
+./axiom-bench fixture multilingual 10240 1901 example.txt
+./axiom-bench fixture tree 20 1901 source-tree
+```
+
+`report` writes Markdown to stdout; `compare` writes versioned TSV by default or Markdown on request. The normal low-sample smoke comparison is **inconclusive by design**. Baseline storage is create-only, including in smoke mode; acceptance of a baseline is a separate [review decision](PERFORMANCE_REGRESSION_POLICY.md). No archive or result is published automatically. On shared CI only a small summary is logged; no laptop data is sent. A process failure, timeout, invalid result or missing expected resource metric fails the run. If interrupted, retain the initial interrupted result or reject a torn/incomplete file. Never baseline it.
+
+## Scope and admission
+
+One warm-up, 1–1,000 launches, 15 s cap per sample/observer and 90 s for the measurement loop. Setup and result writing are outside timed samples. A 250 ms or longer resource window follows in a separate process. Ctrl-C terminates the runner; the held child leaves on stdin EOF. Normal timeout kills and reaps the inspected child. A hard termination can interrupt output serialization or leave a short-lived platform observer until it exits; reject torn files. No generic descendant-tree or kernel-level memory enforcement is provided. Observers are fixed OS tools; no scripts from the workspace or arbitrary target command lines are executed at run time. Absolute memory limits on the OS process are not imposed; target is the known minimal CLI. No cache purge, service change, reboot or power-setting change. Do not substitute an editor that spawns helpers until tree supervision exists.
+
+`fixture KIND SIZE SEED NEW_PATH [stress]` streams synthetic UTF-8. Choose `ascii`, `unicode`, `multilingual`, `emoji`, `combining`, `eol`, `long` (one line), `short`, `empty`, `source`, `nested`, or `tree`. Size is bytes except for tree (file count in shallow 100-file shards). A fixed 64-bit LCG selects tokens; fill the short final tail with spaces, never partial UTF-8. Default cap 10 MiB or 128 files. With explicit `stress`: at most 1 GiB or 10,000 files, 120 s deadline. Retain 128 MiB free disk after conservative admission; fail closed if free space cannot be determined. Buffer about 64 KiB, excluding OS buffers. Outputs belong to you; partial files after forced termination can be discarded in this new scratch location only. Never put generated data in source control. Use separate directories and hashes/manifests for comparisons.
+
+## Canonical result schema v1
+
+UTF-8, LF, no BOM, tab-delimited records, fixed header `AXIOM-PERF<TAB>1`. No control characters in field values. Status is passed/failed/blocked/interrupted (execution, not an editor budget). Next: sorted `meta key value` entries for the observed environment, revision/build, clock, feature, cache, dataset, workload, sample configuration, limits, and budget state. Build revision may differ from runtime checkout: embedded at compile time, with clean/dirty/unknown and a **non-security** FNV-1a binary fingerprint. Unknown or unavailable facts stay unknown. No host name, user, serial, MAC, absolute path, process list or source content is recorded. Then per metric in sorted order: all `sample metric unit unsigned-integer` rows in execution order, followed by `summary metric unit n min max median p95 p99`. Unreportable quantiles are `NA`, not zero. Missing unsupported metrics have no sample rows; see [method definitions](PERFORMANCE_METHODOLOGY.md). Strict reader rejects unknown units, impossible ordering, missing required rows, unsupported versions, wrong summaries, duplicates or noncanonical input. For analysis in non-Rust tools split on tabs; no proprietary service or bespoke JSON parser needed. Comparison is a separate `AXIOM-COMPARE 1` TSV with units, paired medians, absolute/percent changes and classification; do not edit raw runs to append a comparison.
+
+Add timing workloads under their owning crate once an operation exists. Add a stable workload/version ID, unit/direction, resource limits, fixture provenance and correctness oracle before enabling a new runner; keep the schema reader and regression compatibility tests in sync. Micro/component targets are deferred; not placeholders for editor features. See [budgets](PERFORMANCE_BUDGETS.md), [profiling](PROFILING.md) and the [competitor protocol](COMPETITIVE_BENCHMARKS.md).
