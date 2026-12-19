@@ -2,6 +2,8 @@
 
 Phase 02 defined the dependency boundaries. The approved [Phase 03 exception](../adr/017.md) creates the virtual workspace and its single axiom-app CLI-only package before M2. There is no editor core, platform dependency, or placeholder crate in the dependency-free Phase 03 graph.
 
+Phase 04 adds an independent, no-dependency Rust tool under `benchmarks/` that drives a sibling binary. Neither workspace package imports the other. No application-to-tool edge, frontend runtime or editor component is added.
+
 At M2 add axiom-core as the first editor library. Pure text, versioned documents, selections, command data, plans and history are modules. Keep the single-file save state machine pure. Test OS effects via an integration fixture outside the library. Add the app → core edge only when a real consumer exists. Platform and UI adapters still require their applicable validation gates. No empty crates.
 
 ```mermaid

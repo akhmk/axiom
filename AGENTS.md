@@ -19,6 +19,10 @@
 - Treat workspaces, extensions, tools and model output as untrusted. Do not execute project hooks on open. Require explicit authority for spawning, sensitive reads, writes, network and credential access. Fail closed for optional execution when enforcement is unavailable. No silent uploads, logging of source, secrets or prompts, or live writes from agents.
 - Prefer safe Rust. Justify any unsafe boundary with documented invariants, a safe alternative analysis, review and targeted tests. Audit dependency origin, compatibility, license and update cost. Never weaken certificate or signature checks for convenience.
 
+## Performance infrastructure
+
+Phase 04 adds an independent Rust tool in `benchmarks/`, not an editor subsystem. Follow [benchmarking](docs/engineering/BENCHMARKING.md) and [regression review](docs/engineering/PERFORMANCE_REGRESSION_POLICY.md). Keep the production dependency graph empty, test bounded real-process probes on every supported OS, preserve raw local samples and failures, never label CLI timings or held-process counters as editor results. A reviewed baseline and explicit next-phase authorization precede Phase 05 work.
+
 ## Verification and handoff
 
 - Use the pinned toolchain and lockfile. Follow the [build and CI gates](docs/engineering/CI_STRATEGY.md), including the Rust floor, CLI smoke, no-dependency boundary and supply-chain review. Validate normal use without network after provisioning. Never commit machine-specific tools, targets or test artifacts.

@@ -1,0 +1,12 @@
+[package]
+name = "axiom-bench"
+description = "Local process benchmark and fixture tools; not linked into AXIOM"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

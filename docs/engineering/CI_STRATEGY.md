@@ -17,4 +17,6 @@ cargo deny --locked check
 
 The last command runs in a Linux supply-chain job with a versioned, SHA-256-pinned upstream cargo-deny binary and a fresh advisory fetch. Checks are mandatory, not ignored if an advisory source is unavailable. Do not interpret a pass as a full security audit. Validate changes to Actions with `actionlint` (locally verified tool version 1.7.12 when available).
 
+Phase 04 extends each native lane with a three-launch release smoke, held-process CPU/memory observation, schema validation and inconclusive self-comparison. The independent `performance.yml` runs 100 observational warm launches weekly, on manual dispatch and published releases. Shared runners never gate on timing. Raw results are ephemeral, not uploaded; no dedicated hardware or paid service is provisioned.
+
 No `pull_request_target`, write permissions, workflow secrets, enablement of paid services, artifact signing, or deployment. Checkout actions are full-SHA pinned, with no persisted credentials. Avoid cross-PR cache trust; this small workspace has no caching. Outdated runs for the same branch or PR are canceled. Repository-level branch protection and required checks are controlled by the owner, not this workflow.

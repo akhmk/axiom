@@ -1,0 +1,27 @@
+name: Performance observations
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1'
+  release:
+    types: [published]
+permissions:
+  contents: read
+concurrency:
+  group: axiom-perf-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --workspace --release --features bench-probe --locked --offline
+      - name: Observe a bounded warm session (not an authoritative baseline)
+        run: |
+          out="$RUNNER_TEMP/axiom-observation.tsv"
+          ./target/release/axiom-bench run "$out" 100
+          ./target/release/axiom-bench validate "$out"
+      # No upload of raw environment metadata; ephemeral results die with runner.

@@ -5,3 +5,7 @@ version = 4
 [[package]]
 name = "axiom-app"
 version = "0.1.0"
+
+[[package]]
+name = "axiom-bench"
+version = "0.1.0"
