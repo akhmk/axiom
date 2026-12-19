@@ -12,6 +12,7 @@ Install rustup from the [official Rust site](https://www.rust-lang.org/tools/ins
 ```text
 rustc -vV
 cargo --version
+cargo fetch --locked
 cargo build --workspace --locked --offline
 cargo run --locked --offline --bin axiom -- --version
 cargo run --locked --offline --bin axiom -- --help

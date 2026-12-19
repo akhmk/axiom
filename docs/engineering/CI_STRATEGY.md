@@ -1,8 +1,9 @@
 # CI strategy
 
-`ci.yml` checks pull requests to `main` and pushes to `main`. It runs independent native GitHub runners for Windows x64 MSVC (`windows-2025`), Linux x64 GNU (`ubuntu-24.04`), and macOS arm64 (`macos-15`). It verifies the host triple and current dependency-free workspace graph as well as the commands below. The Linux lane also tests the Rust 1.85.0 floor. Passing results refer only to the exact revision and runners used.
+`ci.yml` checks pull requests to `main` and pushes to `main`. It runs independent native GitHub runners for Windows x64 MSVC (`windows-2025`), Linux x64 GNU (`ubuntu-24.04`), and macOS arm64 (`macos-15`). It verifies the host triple, reviewed direct dependency graph and buffer smoke workload. The Linux lane also tests the Rust 1.85.0 floor. Passing results refer only to the exact revision and runners used.
 
 ```text
+cargo fetch --locked
 cargo fmt --all -- --check
 cargo check --workspace --locked --offline
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings

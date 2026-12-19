@@ -1,5 +1,7 @@
 # Cargo boundaries and dependency direction
 
+Phase 05 adds [axiom-core](../../crates/axiom-core/Cargo.toml) for text only. The optional benchmark buffer feature consumes it. Core has no dependency on app or benchmarks. The application still has no dependencies.
+
 Phase 02 defined the dependency boundaries. The approved [Phase 03 exception](../adr/017.md) creates the virtual workspace and its single axiom-app CLI-only package before M2. There is no editor core, platform dependency, or placeholder crate in the dependency-free Phase 03 graph.
 
 Phase 04 adds an independent, no-dependency Rust tool under `benchmarks/` that drives a sibling binary. Neither workspace package imports the other. No application-to-tool edge, frontend runtime or editor component is added.

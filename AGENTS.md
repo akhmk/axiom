@@ -2,7 +2,7 @@
 
 ## Before work
 
-- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 03 uses the reviewed main baseline and ships infrastructure only; do not start the document core or another phase without authorization.
+- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 05 ends with the headless buffer. No Phase 06 work without explicit authorization.
 - Check the Phase 01 dependency and reviewed Phase 02 history against origin before branching. Keep stacked changes focused. Do not merge automatically.
 - Inspect Git status, diff, branch, upstream and relevant files. Preserve existing user changes, untracked files, settings and [license](LICENSE). Never reset, clean, overwrite unrelated work, rewrite published history or force-push. Stage explicit paths and review the staged diff. Confirm the intended repository before publishing. No secrets, personal paths or private data in commits.
 - Work on one testable milestone. State the invariant, failing scenario and acceptance test before implementation. Avoid opportunistic dependencies, broad rewrites and unrelated formatting.
@@ -21,11 +21,13 @@
 
 ## Performance infrastructure
 
-Phase 04 adds an independent Rust tool in `benchmarks/`, not an editor subsystem. Follow [benchmarking](docs/engineering/BENCHMARKING.md) and [regression review](docs/engineering/PERFORMANCE_REGRESSION_POLICY.md). Keep the production dependency graph empty, test bounded real-process probes on every supported OS, preserve raw local samples and failures, never label CLI timings or held-process counters as editor results. A reviewed baseline and explicit next-phase authorization precede Phase 05 work.
+Keep the CLI independent and the benchmark tool downstream of core only through its optional buffer feature. Follow [benchmarking](docs/engineering/BENCHMARKING.md) and [regression review](docs/engineering/PERFORMANCE_REGRESSION_POLICY.md). Preserve raw samples and failures locally. Keep component data separate from process and UI results.
+
+Read the [buffer contract](docs/engineering/TEXT_BUFFER.md) before changing text or coordinates. Keep Ropey private with LF-only metrics. No clamping, implicit normalization, unbounded snapshot retention or live writes by readers. Use the exact Version from the base snapshot. Validate the full batch before publishing and test CRLF seams, stale revisions, old roots and differential replay. Run Unicode conformance and bounded fuzz targets separately. Preserve failing seeds without committing user input.
 
 ## Verification and handoff
 
-- Use the pinned toolchain and lockfile. Follow the [build and CI gates](docs/engineering/CI_STRATEGY.md), including the Rust floor, CLI smoke, no-dependency boundary and supply-chain review. Validate normal use without network after provisioning. Never commit machine-specific tools, targets or test artifacts.
+- Use the pinned toolchain and lockfile. Follow the [build and CI gates](docs/engineering/CI_STRATEGY.md), including the Rust floor, CLI smoke, dependency direction and supply-chain review. Validate normal use without network after provisioning. Never commit machine-specific tools, targets or test artifacts.
 
 - For documentation, verify relative paths, source IDs, dates, status claims, table shape and consistency. Distinguish vendor evidence, historical reports, local observations and hypotheses. Record unresolved evidence. Keep English repository documents concise.
 - Once a Rust workspace exists, run formatting checks, Clippy on supported targets, unit, integration and documentation tests with locked dependencies where applicable. Start with focused tests and run the affected suite. Include seeded differential, Unicode, property, cancellation, fault and recovery tests for relevant changes. Use disposable fixtures only. Preserve failing seeds.

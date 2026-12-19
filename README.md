@@ -1,12 +1,13 @@
 # AXIOM
 
-AXIOM is an early-stage project for a native, local-first development environment. This milestone ships a small Rust executable for checking packaging and command behavior. It does not open files or present an editor, and it has no account, telemetry, GUI or third-party production dependencies.
+AXIOM is an early-stage native, local-first development environment. Phase 05 adds a [headless Rust text buffer](docs/engineering/TEXT_BUFFER.md). The independent CLI checks packaging and command behavior. It does not open files or present an editor.
 
 ## Build and run
 
 Install the native prerequisites in [development setup](docs/engineering/DEVELOPMENT_SETUP.md). With rustup available, this checkout selects the pinned toolchain.
 
 ```text
+cargo fetch --locked
 cargo build --workspace --locked --offline
 cargo run --locked --offline --bin axiom -- --help
 cargo run --locked --offline --bin axiom -- --version
@@ -18,6 +19,7 @@ For conventions and checks see [contributing](CONTRIBUTING.md). For the reviewed
 |Path|Purpose|
 |---|---|
 |`crates/axiom-app/`|Native executable, small CLI library and tests|
+|`crates/axiom-core/`|Versioned Rust text library and differential tests|
 |`benchmarks/`|Independent Rust [benchmark runner and synthetic fixture generator](docs/engineering/BENCHMARKING.md)|
 |`docs/architecture/`, `docs/adr/`|Architecture and decision records, including unvalidated proposals|
 |`docs/engineering/`|Development, CI, dependency, quality and performance practices|

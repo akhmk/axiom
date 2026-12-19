@@ -1,5 +1,7 @@
 # Running the Phase 04 tools
 
+Phase 05 requires one provisioning step, `cargo fetch --locked`, before offline workspace builds. The optional [buffer measurements](TEXT_BUFFER.md) reuse fixture generation, process observations and statistics, with an independent output format. The following CLI-only instructions describe the Phase 04 workload.
+
 The Rust-only `benchmarks/` package (`axiom-bench`) is a developer tool, not an application dependency. It launches only the sibling `axiom` binary. Use a trusted clean checkout and an unsynced native target directory. Never substitute a different executable. No network, administrator rights, external crates, external database, GUI, or OS configuration change is needed. Build both binaries together:
 
 ```text

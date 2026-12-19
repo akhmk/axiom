@@ -6,7 +6,7 @@ Recorded 2026-12-19. Accepted means a design invariant selected for this proposa
 |---|---|---|
 |[001](001.md)|Style|Accepted|
 |[002](002.md)|Native toolkit|Requires validation|
-|[003](003.md)|Text representation|Requires validation|
+|[003](003.md)|Text representation|Ropey selected for Phase 05 after E1|
 |[004](004.md)|Coordinate system|Accepted|
 |[005](005.md)|Scheduling|Accepted|
 |[006](006.md)|Frame pipeline|Proposed|

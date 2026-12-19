@@ -1,7 +1,14 @@
 # AXIOM • handoff, 2026-12-19
 
 
-**Current status: Phase 04 implementation and local Windows validation complete.** This is measurement infrastructure, not an editor or an accepted performance baseline. Phase 05 has not started.
+**Phase 05 implemented and validated locally on Windows x64. Awaiting review.** No Phase 06 work started.
+
+## Phase 05 handoff
+
+- Branch `feature/phase-05-text-buffer` from merged [Phase 04](https://github.com/akhmk/axiom/pull/4) main f49e131. E1 comparison 01e4efa, production core and tests 9e30614, benchmark integration 99ec46b. See [contract, limits, reproduction and measurements](docs/engineering/TEXT_BUFFER.md).
+- Passed cargo fmt --all -- --check, locked workspace check, all-target Clippy with warnings denied, workspace tests and release build. Also passed offline all-feature tests, all-feature Clippy, Rust 1.85.0 floor tests, cargo deny --locked check and actionlint. Release opt-ins passed Unicode 18, 128 MiB admission and bounded property fuzzing. Standard, stress and memory runs passed. Check hosted CI separately.
+- Open evidence includes allocation tracing, controlled timing repeats, coverage-guided fuzzing and non-Windows measurements. Keep the 128 MiB ceiling. No application performance claim.
+- After review and explicit authorization, Phase 06 should first test anchor affinity at adjacent changes and CRLF seams against paired snapshots, then build grapheme-aware selections. Preserve original coordinates and the writer boundary. Earlier entries below describe historical milestones.
 
 ## Phase 04 audit and handoff
 
@@ -75,6 +82,6 @@ Documentation verification covers relative links, table widths, bracketed eviden
 - Obtain permission before user outreach. Validate demand, migration friction, pricing, support capacity, source redistribution and naming with appropriate users and counsel. No trademark clearance.
 - Benchmark budgets and trial sizes are hypotheses. Validate platform drivers, instrument overhead, fixture manifests, statistical uncertainty and workload equivalence before reporting results.
 
-## Exact next step after review
+## Historical Phase 02 next step
 
 Stop for owner review of architecture and [roadmap](ROADMAP.md). Only after review and explicit Phase 03 authorization, verify the reviewed Git baseline, SDK, linker, approved stable Rust toolchain and proposed core MSRV in nonsynced scratch. Run E1 against the seeded flat oracle before choosing a concrete rope. Gate single-file writes on E2. Do not begin GUI or optional subsystems alongside the headless core.
