@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, feature/phase-05-text-buffer]
+    branches: [main, feature/phase-05-text-buffer, feature/phase-06-cursor-engine]
 
 permissions:
   contents: read
@@ -73,6 +73,7 @@ jobs:
       - run: cargo build --workspace --release --locked --offline
       - run: cargo run --locked --offline --release -p axiom-bench --features buffer -- buffer smoke
       - run: cargo run --locked --offline --release -p axiom-bench --features buffer -- cursor smoke
+      - run: cargo run --locked --offline --release -p axiom-bench --features buffer -- command smoke
       - name: Native process and resource smoke (no latency threshold)
         shell: pwsh
         run: |
