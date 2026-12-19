@@ -109,7 +109,7 @@ impl ChangeSet {
     }
 }
 impl Snapshot {
-    fn require(&self, expected: Version) -> Result<(), Error> {
+    pub(crate) fn require(&self, expected: Version) -> Result<(), Error> {
         if expected != self.version {
             return Err(Error::Stale(expected, self.version));
         }
@@ -306,11 +306,47 @@ impl TextBuffer {
         self.0 = candidate;
         Ok(out)
     }
+
+    // Stage on a private shared root. Only the owner can publish, after the
+    // dependent view transition has also succeeded. Never expose a trial root.
+    pub(crate) fn apply_with_view<T>(
+        &mut self,
+        v: Version,
+        edits: &[Edit<'_>],
+        project: impl FnOnce(&Snapshot, &ChangeSet) -> Result<T, Error>,
+    ) -> Result<(ChangeSet, T), Error> {
+        let mut staged = Self(self.snapshot());
+        let changes = staged.apply_edits(v, edits)?;
+        let view = project(staged.view(), &changes)?;
+        *self = staged;
+        Ok((changes, view))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn failed_view_projection_discards_the_staged_root() -> Result<(), Error> {
+        let mut b = TextBuffer::from_text("x")?;
+        let v = b.version();
+        let result = b.apply_with_view(
+            v,
+            &[Edit {
+                range: Byte(0)..Byte(1),
+                text: "y",
+            }],
+            |trial, _| {
+                assert_eq!(trial.version().revision(), 1);
+                Err::<(), _>(Error::Invariant)
+            },
+        );
+        assert_eq!(result, Err(Error::Invariant));
+        assert_eq!(b.version(), v);
+        assert_eq!(b.view().chunks().collect::<String>(), "x");
+        Ok(())
+    }
+
     #[test]
     fn exhausted_revision_is_atomic() -> Result<(), Error> {
         let mut b = TextBuffer::from_text("x")?;
