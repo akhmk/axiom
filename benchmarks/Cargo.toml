@@ -10,3 +10,9 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+buffer = ["dep:axiom-core"]
+
+[dependencies]
+axiom-core = { path = "../crates/axiom-core", optional = true }

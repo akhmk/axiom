@@ -13,6 +13,6 @@ wildcards = "deny"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# No third-party sources exist today. Review a registry before allowing it.
-allow-registry = []
+# Phase 05 allows only the canonical crates.io registry. See dependency policy.
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = []
