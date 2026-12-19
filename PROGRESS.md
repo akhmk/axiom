@@ -1,0 +1,40 @@
+# AXIOM • handoff, 2026-12-19
+
+**Phase 01 documentation ready for owner review. Phase 02 has not started.** No production files, toolchain installs, benchmark runs, external accounts or licensing changes. AXIOM remains a working name. The current repository license is MIT.
+
+## Inspection and history
+
+The initial workspace contained zero entries including hidden files, no Git metadata, no parent repository, code, configuration or instructions. During research the owner identified [akhmk/axiom](https://github.com/akhmk/axiom) as the commit destination. Fetched origin/main at 53cb2cd (Initial commit, LICENSE only), based docs/phase-01 on that commit and retained LICENSE unchanged. No unrelated files should be staged.
+
+|Observed locally|Implication|
+|---|---|
+|Windows 11 Pro x64 build 26300, PowerShell 7.7.0|First test host only. macOS and Linux results unavailable.|
+|Intel Core i5-12450H, 8 cores / 12 logical processors, about 15.7 GiB visible RAM, about 4 GiB free when inspected|Remeasure memory pressure and thermals before trials.|
+|Intel UHD and RTX 3050 Laptop graphics, about 136.6 GiB free on C drive|Pin GPU, display, storage class and power configuration before baselines. Workspace in OneDrive path, sync behavior unverified. Use separate disposable local storage for save tests.|
+|Git 2.47.1.windows.2, Node 24.14.0, ripgrep 15.2.0, VS Code and WSL launchers found|Installed editor version, WSL distro and Python runtime unverified. Python command resolved to WindowsApps.|
+|rustc, cargo and rustup unavailable on PATH and default Rust locations absent. No cl, clang, cmake or nvim on PATH.|No Rust build attempted. SDK, linker and alternate installations need confirmation. No dependency installation authorized by this phase.|
+
+## Review packet and gate assessment
+
+|Gate|Output and status|
+|---|---|
+|Products, architecture and lifecycle|[Analysis](docs/research/COMPETITIVE_ANALYSIS.md), [matrix](docs/research/COMPETITIVE_MATRIX.md) and [register](docs/research/SOURCES.md) cover named comparators, Qt Creator and Codex CLI. Desk research complete with explicit unknowns.|
+|Enterprise and users|[Enterprise controls](docs/research/ENTERPRISE_ANALYSIS.md) and [pain evidence](docs/research/DEVELOPER_PAIN_POINTS.md) separate documented capabilities, reports and proposals. No procurement assurance or representative frequency claim.|
+|Originality and feasibility|[Prior art](docs/research/PRIOR_ART.md), [hypothesis trials](docs/product/DIFFERENTIATION.md) and [candidate review](docs/research/TECHNOLOGY_EVALUATION.md) define falsifiable gates. No selection or novelty claim.|
+|Product viability|[Vision](docs/product/PRODUCT_VISION.md), [PRD](docs/product/PRD.md) and [commercial strategy](docs/product/COMMERCIAL_STRATEGY.md) define priorities, buyer tests and licensing consequences. Demand unvalidated.|
+|Engineering|[Performance protocol](docs/engineering/PERFORMANCE_STRATEGY.md) and [risk register](docs/engineering/RISK_REGISTER.md) set budgets and stop rules. In-memory example check with mocked file writes counted 100 matching files and 50,001 functions. Durations 1…1000 produced 500.5, 950 and 990 for median, p95 and p99. No OS automation or competitor measurements.|
+|Continuity|[Roadmap](ROADMAP.md) and [agent rules](AGENTS.md) constrain scope and testing. Review remains the entry gate.|
+
+Documentation verification covers relative links, table widths, bracketed evidence IDs, expected file set, Git whitespace and retained license. It does not prove every linked page is still accessible, every feature works in every build or every upstream release is current.
+
+## Decisions still open
+
+- Assumptions proposed for review are a single active engineer, Rust multi-crate users first, three native desktop targets, supported local filesystems before remote or synchronized storage, and no required hosted services. Confirm available reviewer and test hardware.
+- Recheck volatile commercial terms, exact package hashes and compiler compatibility. Resolve Lapce feed discrepancy and sample actual installed feature paths, especially IME, accessibility, extension execution and remote management. Missing dates are labeled in the register.
+- Establish shaping, bidi, font fallback, software rendering, recovery key storage, maximum supported files, filesystem guarantees, snapshot retention, graph configuration and policy expiration behavior through experiments. No architecture approval yet.
+- Obtain permission before user outreach. Validate demand, migration friction, pricing, support capacity, source redistribution and naming with appropriate users and counsel. No trademark clearance.
+- Benchmark budgets and trial sizes are hypotheses. Validate platform drivers, instrument overhead, fixture manifests, statistical uncertainty and workload equivalence before reporting results.
+
+## Exact next step
+
+Stop for review of the assumptions, scope and [M1 sequence](ROADMAP.md). After explicit authorization, verify Git state and available MSVC SDK/linker, choose a nonsynced scratch directory and record the approved stable Rust toolchain. Begin with the seeded flat-text reference oracle and Unicode coordinate cases, then compare Ropey and Crop. Do not start rendering, agents, extensions or a production application concurrently.
