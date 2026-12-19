@@ -1,6 +1,17 @@
 # AXIOM • handoff, 2026-12-19
 
-**Phase 01 documentation ready for owner review. Phase 02 has not started.** No production files, toolchain installs, benchmark runs, external accounts or licensing changes. AXIOM remains a working name. The current repository license is MIT.
+**Phase 02 design ready for architecture review. Phase 03 is not authorized.** No production packages, toolchain installs, editor benchmarks, accounts or licensing changes. AXIOM remains a working name. Current license MIT.
+
+## Phase 02 handoff
+
+- The owner authorized design work. Fetched Git history and confirmed origin/main 53cb2cd is an ancestor of the unmerged Phase 01 tip 25b592f. Created feature/phase-02-architecture directly on that dependency. Review against docs/phase-01. Recheck ancestry before eventual integration if the parent is squash-merged.
+- Reviewed all required Phase 01 document groups and PRD 00–33 (24 entries). Research, matrix, enterprise, trials, risk, technology and methodology gates are present at desk-research level. No competitor claim substitutes for a benchmark or a runtime guarantee. Clarified ADR statuses, corrected the previous all-probes-before-core sequencing and checked current protocol and platform documentation in the relevant contracts.
+- [Architecture](ARCHITECTURE.md) indexes 22 architecture documents, two security documents and 16 [ADRs](docs/adr/README.md). [Traceability](docs/architecture/REQUIREMENTS_TRACEABILITY.md) maps product acceptance through M11. No enterprise backend or application implemented.
+- Two Node 24.14.0 probes passed. Run node experiments/phase-02/coordinates.mjs and node experiments/phase-02/recovery.mjs. Observed 40 checked valid offsets and 162 classified model states. See [limits and outstanding E1–E4](docs/architecture/TESTING_STRATEGY.md). No native performance, filesystem durability, graphics, accessibility or containment proof. cargo, rustc and cl remain unavailable on PATH.
+- Review decisions on single ownership, Unicode units, local authority, journal scope and initial single-library packaging. Revisit GUI and buffer choices only on measured evidence. Outstanding signing, sandbox profile and device-lab questions block respective adoption, not document review.
+- Consistency checks inspect relative Markdown links, table widths, ADR fields and exact PRD ID coverage. The architecture review identified one outdated toolkit gate label and aligned the keybinding default order with managed policy. Check whitespace with git diff --check and rerun both model scripts before handoff.
+
+## Historical Phase 01 record
 
 ## Inspection and history
 
@@ -35,6 +46,6 @@ Documentation verification covers relative links, table widths, bracketed eviden
 - Obtain permission before user outreach. Validate demand, migration friction, pricing, support capacity, source redistribution and naming with appropriate users and counsel. No trademark clearance.
 - Benchmark budgets and trial sizes are hypotheses. Validate platform drivers, instrument overhead, fixture manifests, statistical uncertainty and workload equivalence before reporting results.
 
-## Exact next step
+## Exact next step after review
 
-Stop for review of the assumptions, scope and [M1 sequence](ROADMAP.md). After explicit authorization, verify Git state and available MSVC SDK/linker, choose a nonsynced scratch directory and record the approved stable Rust toolchain. Begin with the seeded flat-text reference oracle and Unicode coordinate cases, then compare Ropey and Crop. Do not start rendering, agents, extensions or a production application concurrently.
+Stop for owner review of architecture and [roadmap](ROADMAP.md). Only after review and explicit Phase 03 authorization, verify the reviewed Git baseline, SDK, linker, approved stable Rust toolchain and proposed core MSRV in nonsynced scratch. Run E1 against the seeded flat oracle before choosing a concrete rope. Gate single-file writes on E2. Do not begin GUI or optional subsystems alongside the headless core.

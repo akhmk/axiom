@@ -2,11 +2,16 @@
 
 ## Before work
 
-- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Verify the active phase and its exit criteria. Phase 01 ends at review. Do not start Phase 02 or production work until the owner authorizes it.
+- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 02 stops at architecture review. No Phase 03 or foundational production code before explicit owner authorization.
+- Check the Phase 01 dependency and reviewed Phase 02 history against origin before branching. Keep stacked changes focused. Do not merge automatically.
 - Inspect Git status, diff, branch, upstream and relevant files. Preserve existing user changes, untracked files, settings and [license](LICENSE). Never reset, clean, overwrite unrelated work, rewrite published history or force-push. Stage explicit paths and review the staged diff. Confirm the intended repository before publishing. No secrets, personal paths or private data in commits.
 - Work on one testable milestone. State the invariant, failing scenario and acceptance test before implementation. Avoid opportunistic dependencies, broad rewrites and unrelated formatting.
 
 ## Architecture and safety
+
+- Preserve the inward dependency graph, typed byte and protocol coordinates, immutable snapshots, single publication owner and separation of publication from disk save. Document deviations in a new superseding ADR with evidence. Never silently promote provisional dependencies.
+- Keep experiments outside production packages. Record reproducible inputs, output, limitations and environment. Model checks cannot satisfy native persistence, UI, security or performance gates. Before adoption follow [E1–E4](docs/architecture/TESTING_STRATEGY.md) as applicable.
+- Update [requirement mappings](docs/architecture/REQUIREMENTS_TRACEABILITY.md) and [threat review](docs/security/THREAT_MODEL.md) whenever adding effects or changing authority. Use hosted approval only for explicitly optional workflows. Revalidate grants at execution.
 
 - Keep a native Rust-first, local-first core. No mandatory sign-in, cloud, AI, paid service or browser runtime. Keyboard, pointer and accessibility actions share commands. Preserve plain files and offline language, test and debugging workflows.
 - Before a consequential dependency or boundary decision, record the problem, alternatives, evidence, costs, security, accessibility, migration and reversal plan. Keep UI types out of document state. Tag asynchronous results with snapshot versions. Bound queues, I/O, worker lifetime and retained history. Never block input on analysis.
