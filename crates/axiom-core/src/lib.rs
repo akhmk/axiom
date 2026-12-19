@@ -16,6 +16,7 @@
 #[cfg(test)]
 use proptest as _;
 use std::sync::atomic::{AtomicU64, Ordering};
+pub mod command;
 pub mod cursor;
 mod edit;
 mod snapshot;
