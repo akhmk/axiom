@@ -29,6 +29,7 @@ fn main() {
     println!("cargo:rerun-if-changed=src");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=../crates/axiom-app/src");
+    println!("cargo:rerun-if-changed=../crates/axiom-core/src");
     for (k, v) in [
         ("PROFILE_NAME", profile),
         ("BUILD_TARGET", env::var("TARGET").ok()),

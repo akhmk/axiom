@@ -45,14 +45,17 @@ jobs:
             throw 'Unexpected native runner target'
           }
           cargo --version
+          cargo fetch --locked
           $metadata = cargo metadata --format-version 1 --locked --offline | ConvertFrom-Json
-          $packages = @($metadata.packages)
-          if (($packages.name | Sort-Object) -join ',' -ne 'axiom-app,axiom-bench') {
-            throw 'Unexpected Phase 04 workspace membership'
+          $packages = @($metadata.packages | Where-Object { $_.id -in $metadata.workspace_members })
+          if (($packages.name | Sort-Object) -join ',' -ne 'axiom-app,axiom-bench,axiom-core') {
+            throw 'Unexpected workspace membership'
           }
           foreach ($p in $packages) {
-            if ($null -ne $p.source -or $p.dependencies.Count -ne 0) {
-              throw 'Benchmark tooling must remain outside the production graph'
+            $edges = @($p.dependencies | Where-Object { $_.kind -ne 'dev' } | ForEach-Object { $_.name } | Sort-Object) -join ','
+            $expected = @{ 'axiom-app' = ''; 'axiom-core' = 'ropey,unicode-segmentation'; 'axiom-bench' = 'axiom-core' }
+            if ($null -ne $p.source -or $edges -ne $expected[$p.name]) {
+              throw 'Unexpected production or tooling dependency'
             }
           }
           cargo tree --workspace --locked --offline --edges normal,build,dev
@@ -68,6 +71,7 @@ jobs:
           cargo check --workspace --no-default-features --locked --offline
           cargo check --workspace --all-features --locked --offline
       - run: cargo build --workspace --release --locked --offline
+      - run: cargo run --locked --offline --release -p axiom-bench --features buffer -- buffer smoke
       - name: Native process and resource smoke (no latency threshold)
         shell: pwsh
         run: |
