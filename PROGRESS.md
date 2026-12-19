@@ -1,7 +1,7 @@
 # AXIOM • handoff, 2026-12-19
 
 
-**Current status: Phase 04 measurement infrastructure in validation.** No editor or Phase 05 work.
+**Current status: Phase 04 implementation and local Windows validation complete.** This is measurement infrastructure, not an editor or an accepted performance baseline. Phase 05 has not started.
 
 ## Phase 04 audit and handoff
 
@@ -10,6 +10,13 @@
 - Developer tool `axiom-bench` and native `axiom-app` are separate, standard-library-only packages; neither depends on the other. See [commands and schema](docs/engineering/BENCHMARKING.md), [methodology and Phase 05 fixture contract](docs/engineering/PERFORMANCE_METHODOLOGY.md), [budgets](docs/engineering/PERFORMANCE_BUDGETS.md), [profiling](docs/engineering/PROFILING.md), [regression review](docs/engineering/PERFORMANCE_REGRESSION_POLICY.md) and [fair comparisons](docs/engineering/COMPETITIVE_BENCHMARKS.md). The owner's Phase 04 brief inserts a measurement milestone before M2; the document core is Phase 05. ADR 017 and the E1–E4 adoption gates are unchanged.
 - Warm version-process startup and a separate gated held-process resource probe are the only native workloads. Immutable local result files; no user metadata or raw laptop observations published. No assertion about graphical startup, idle editor memory, sustained FPS, competitive performance or E1. Future editor subsystems remain unimplemented.
 
+
+### Verified Phase 04 evidence
+
+- Clean release code revision `2f6f63a`: one warm-up and twelve real CLI launches; all version banners and exit statuses correct. A separate held version process produced a Windows working set, high-water mark, private commit, virtual memory, thread count, total CPU and two interval-based idle CPU observations. Schema v1, Markdown report, a new baseline, rejection of baseline replacement and an inconclusive uncontrolled self-comparison were exercised. No percentile, regression verdict, graphical budget or competitor ranking from twelve launches. Raw measurements and laptop metadata stayed local.
+- Native Windows pinned toolchain: `cargo fmt --all -- --check`, locked workspace check, strict all-target Clippy (default and all features), default and all-feature tests (18 and 19 test cases including doc tests), release builds default/with probe. Tested numeric units, nearest-rank tails, synthetic regressing higher/lower metrics, incompatible contexts, missing/invalid samples, version/EOF cancellation and timeout, invalid configurations and deterministic Unicode-safe generation. Two independent same-seed fixture files matched SHA-256; a small directory fixture was generated. A Windows extended disk-prefix bug found in initial smoke was fixed and verified by those real fixture operations.
+- `cargo deny --locked check` passed advisories, bans, licenses and sources; actionlint 1.7.12 accepted both workflows. Reviewed staged changes, links, file sizes, secrets heuristics and zero-dependency graph. No package, framework, runtime or competitor software was installed for Phase 04.
+- Three-OS benchmark smoke and separate weekly/manual/release observations are configured; local verification above is **Windows only**. Consult the PR checks for hosted results for the exact revision. No stress, cold, profiler or dedicated-lab run; no accepted cross-revision baseline. Phase 05 can use these generators and contracts after review and separate authorization; E1 still gates the choice of a buffer.
 
 ## Phase 03 handoff
 
