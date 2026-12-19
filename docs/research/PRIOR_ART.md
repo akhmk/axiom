@@ -1,0 +1,44 @@
+# Prior art and design constraints
+
+[Evidence index](SOURCES.md) • 19 December 2026. This is a comparison of documented techniques, not a patent search or a novelty claim. Proposed trials live in [differentiation](../product/DIFFERENTIATION.md).
+
+## A. Semantic commands
+
+Vim composes operators, counts, motions and text objects [m32 x6]. Helix puts multiple selections before the action and exposes syntax-aware expansion and LSP rename [T25 x7]. Emacs makes editor behavior programmable and offers language-specific tree modes [m2 u20 m3]. JetBrains MPS supports projectional editing [R6], IDEA understands refactoring and usages [d25 a15], ast-grep matches and rewrites patterns [R7]. Zed multibuffers already collect related fragments [u3]. Commands, structure and cross-file previews each have precedent.
+
+Keep text canonical for arbitrary files, diffs and broken syntax. Represent a selection as document ID, revision, byte range, kind and optional provider symbol with confidence. Expand syntax without requiring a compiler. Resolve semantic identity with an explicit build configuration. No silent conversion from symbol references to spelling matches. Macros store parameterized intent and required capabilities. Replay resolves again and requests review on scope drift. Do not record keystrokes, arbitrary shell or provider-specific offsets as semantic intent.
+
+## B. Workspace transactions
+
+LSP WorkspaceEdit supports document versions, resource operations, annotations and negotiated failure handling including transactional options [x29]. Client behavior and persistence still matter. IDEA can undo refactoring and recover local revisions [j2]. VS Code exposes agent review and reversion [k15]. Rust-analyzer documents immutable analysis snapshots [x21]. None of these references establishes a universal durable multi-file filesystem commit.
+
+### Proposed state and failure contract
+
+1. **Capture.** One workspace generation names immutable buffers. Separately record disk identity, content digest, permissions, encoding, line endings and whether each document is dirty. Preserve both disk and draft images. Restrict first version to regular, local, single-link files on one supported volume. Refuse uncertain aliases, sync roots, reparse points and unsupported metadata for transactional publication.
+2. **Plan.** Record origin, authority, read set, write set, per-file base, ordered non-overlapping edits, dependency groups and validation recipe. Resolve ranges at the negotiated encoding. Show resulting files, skipped candidates, failure reasons and exact effects. Reject cycles of conflicting edits. Combine inseparable hunks. Removing a prerequisite removes dependents or forces replanning.
+3. **Validate.** Run approved tools on a disposable copy including dirty buffers, with project execution separately authorized. Bind results to the candidate digest, environment and tool versions. Label skipped checks. A changed base, grant or selected subset invalidates results and approval.
+4. **Accept in memory.** Serialize writers, compare all required revisions and publish one new immutable generation. Readers see the old or new generation. Dirty files stay dirty. No disk save by implication. Undo creates a guarded inverse against this generation. An agent works in a separate staging area with no direct write access to the live tree.
+5. **Save explicitly.** Show all dirty content that will be written. Prepare protected before/after images and a durable intent manifest before the first replacement. Stage same-volume files, flush data, recheck identities and replace individually. Flush directory metadata where supported. Journal progress and verify final bytes before recording completion. Keep recovery material until durable acknowledgement and defined retention expiry.
+6. **Recover.** On restart inspect actual identities and bytes even if the last progress write was lost. All-before permits abort, all-after permits verified completion. A known mix permits reviewed resume or compensating restore. Any third state, unavailable journal or ambiguous identity stops automatic writes. Offer preserved drafts and a conflict diff. Repeated recovery must converge. Never restore over newer work. Undo after intervening changes requires a new merge and review.
+
+Linux rename has same-filesystem constraints and atomic name replacement semantics [R4]. ReplaceFileW documents multiple failure states [R5]. SQLite's commit machinery protects its database under storage assumptions [R3 r21]. An unrelated observer can see a mixed set. Filesystem checks cannot eliminate a concurrent uncooperative writer between comparison and replacement. Without enforceable exclusion, label save best-effort, keep backups and refuse a requested strict disk guarantee. No distributed atomicity, universal power-loss durability, secure deletion or rollback of builds, network effects, agent disclosures or Git pushes. Test process crash separately from power interruption.
+
+## C. Live architecture intelligence
+
+IDEA dependency analysis and call trees [k14 j2.1], Visual Studio code maps [k17.1], SCIP index interchange [R8] and rust-analyzer snapshots [x21] cover different parts of this problem. A call hierarchy alone cannot prove the absence of a dependency.
+
+Store facts with source, toolchain, configuration, range, generation and confidence. Language-independent layer handles file ownership, watched roots, containment, revisions, reachability, rule matching and provenance. Language adapters supply module resolution, type relations, definition and use, calls, test ownership and generated-code mapping. Distinguish exact, possible and unresolved edges. Reflection, traits, macros, conditional builds, dynamic dispatch and missing projects reduce completeness.
+
+Invalidate changed units first, update outward dependents when exported signatures or configuration change, collapse dependency cycles and compare incremental results with a full rebuild. Serve old facts explicitly stale during recomputation. Limit interactive queries by depth, visited nodes and deadline. Derived storage may be deleted and rebuilt. For a proposed change, compare base and staged graphs under identical configuration. Explain an architectural constraint violation with the shortest supporting path. Never equate no observed test edge with no relevant tests.
+
+## D. Optional universal agent runtime
+
+ACP v1 [P P2 P3 r16 T20] connects an editor client to an agent. Initialize over JSON-RPC, negotiate protocol and capabilities, then establish a session, stream updates and surface permission decisions. Keep schema package and wire versions separate. Zed supports ACP agents [z3], and Devin Desktop documents third-party ACP permission handling [k11]. Zed supports local providers and parallel work [m12 y20.1]. Cursor has discussed shadow workspaces [u7]. VS Code offers sandbox policies and concurrent work [y17 d20].
+
+MCP [M2 x27 r17] connects hosts to tools, context and other server capabilities. Retrieved latest revision **2026-07-28** uses stateless self-contained JSON-RPC requests with per-request capabilities and version metadata. stdio and Streamable HTTP differ in transport and cancellation. Keep older initialization-based dialects behind separately tested adapters. Never silently downgrade permissions on protocol mismatch.
+
+Proposed adapter order is deterministic replay, ACP subprocess, explicitly configured local model endpoint, then opt-in external CLI and MCP tools. Treat every tool description and workspace instruction as untrusted input. A local endpoint can still forward data. Neither protocol grants an OS security boundary. Spawn a constrained process with private scratch, restricted environment and brokers for reads, execution, network and secret use. No writable live mount. A Git worktree alone may share repository state and credentials. Require enforceable isolation or decline managed execution. Cancel descendants and revoke grants on timeout. Parallel tasks fork the same revision and queue competing proposals for serialized acceptance.
+
+## E. Local enterprise administration
+
+VS Code endpoint policies and extension distribution [B B2], JetBrains offline provisioning [b6], GitHub controls [b3 k20.1] and Zed capability checks [k4] are existing baselines. Proposed distinction is reproducible decisions on disconnected machines. Distribute signed declarative rules and artifact catalogs through files or a self-hosted controller. Evaluate locally against trusted device state. Keep source, graph, prompts, paths and recovery content off the management plane. Export only approved metadata with configurable retention. Include policy version and a human-readable denial reason. Stale credentials, offline key rotation and local administrator power limit assurance. See [control tests](ENTERPRISE_ANALYSIS.md).

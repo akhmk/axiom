@@ -1,0 +1,27 @@
+# Engineering instructions for AXIOM
+
+## Before work
+
+- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 02 stops at architecture review. No Phase 03 or foundational production code before explicit owner authorization.
+- Check the Phase 01 dependency and reviewed Phase 02 history against origin before branching. Keep stacked changes focused. Do not merge automatically.
+- Inspect Git status, diff, branch, upstream and relevant files. Preserve existing user changes, untracked files, settings and [license](LICENSE). Never reset, clean, overwrite unrelated work, rewrite published history or force-push. Stage explicit paths and review the staged diff. Confirm the intended repository before publishing. No secrets, personal paths or private data in commits.
+- Work on one testable milestone. State the invariant, failing scenario and acceptance test before implementation. Avoid opportunistic dependencies, broad rewrites and unrelated formatting.
+
+## Architecture and safety
+
+- Preserve the inward dependency graph, typed byte and protocol coordinates, immutable snapshots, single publication owner and separation of publication from disk save. Document deviations in a new superseding ADR with evidence. Never silently promote provisional dependencies.
+- Keep experiments outside production packages. Record reproducible inputs, output, limitations and environment. Model checks cannot satisfy native persistence, UI, security or performance gates. Before adoption follow [E1–E4](docs/architecture/TESTING_STRATEGY.md) as applicable.
+- Update [requirement mappings](docs/architecture/REQUIREMENTS_TRACEABILITY.md) and [threat review](docs/security/THREAT_MODEL.md) whenever adding effects or changing authority. Use hosted approval only for explicitly optional workflows. Revalidate grants at execution.
+
+- Keep a native Rust-first, local-first core. No mandatory sign-in, cloud, AI, paid service or browser runtime. Keyboard, pointer and accessibility actions share commands. Preserve plain files and offline language, test and debugging workflows.
+- Before a consequential dependency or boundary decision, record the problem, alternatives, evidence, costs, security, accessibility, migration and reversal plan. Keep UI types out of document state. Tag asynchronous results with snapshot versions. Bound queues, I/O, worker lifetime and retained history. Never block input on analysis.
+- Preserve bytes, line endings, composition and undo semantics. Use explicit coordinate units. Reject stale plans. Route multi-file changes through review, revision checks and recovery as described in [prior art](docs/research/PRIOR_ART.md). No blanket filesystem atomicity claims.
+- Treat workspaces, extensions, tools and model output as untrusted. Do not execute project hooks on open. Require explicit authority for spawning, sensitive reads, writes, network and credential access. Fail closed for optional execution when enforcement is unavailable. No silent uploads, logging of source, secrets or prompts, or live writes from agents.
+- Prefer safe Rust. Justify any unsafe boundary with documented invariants, a safe alternative analysis, review and targeted tests. Audit dependency origin, compatibility, license and update cost. Never weaken certificate or signature checks for convenience.
+
+## Verification and handoff
+
+- For documentation, verify relative paths, source IDs, dates, status claims, table shape and consistency. Distinguish vendor evidence, historical reports, local observations and hypotheses. Record unresolved evidence. Keep English repository documents concise.
+- Once a Rust workspace exists, run formatting checks, Clippy on supported targets, unit, integration and documentation tests with locked dependencies where applicable. Start with focused tests and run the affected suite. Include seeded differential, Unicode, property, cancellation, fault and recovery tests for relevant changes. Use disposable fixtures only. Preserve failing seeds.
+- Exercise supported platform and assistive paths after interaction changes. Use [performance protocol](docs/engineering/PERFORMANCE_STRATEGY.md) for hot paths. Report hardware, versions, distributions and failed runs. Investigate reproducible regressions over 5%. Never infer a speedup from implementation language.
+- Update PRD, decisions, risk register and roadmap when contracts change. Update progress with work completed, commands run, untested scope, assumptions and next authorized step. Report blockers honestly. Never mark a gate passed on a test that was skipped.
