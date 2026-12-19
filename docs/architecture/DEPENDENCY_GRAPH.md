@@ -1,6 +1,8 @@
 # Cargo boundaries and dependency direction
 
-No Cargo files in Phase 02. Start M2 with **one library package** axiom-core in a virtual workspace. Pure text, versioned documents, selections, command data, plans and history are modules. Keep the single-file save state machine pure. Test OS effects via an integration fixture outside the library. Add axiom-app as the second package when shipping the first real filesystem or UI adapter, even if that occurs during M2. No empty crates.
+Phase 02 defined the dependency boundaries. The approved [Phase 03 exception](../adr/017.md) creates the virtual workspace and its single axiom-app CLI-only package before M2. There is no editor core, platform dependency, or placeholder crate in the dependency-free Phase 03 graph.
+
+At M2 add axiom-core as the first editor library. Pure text, versioned documents, selections, command data, plans and history are modules. Keep the single-file save state machine pure. Test OS effects via an integration fixture outside the library. Add the app → core edge only when a real consumer exists. Platform and UI adapters still require their applicable validation gates. No empty crates.
 
 ```mermaid
 flowchart TD

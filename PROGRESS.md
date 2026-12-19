@@ -1,5 +1,19 @@
 # AXIOM • handoff, 2026-12-19
 
+
+**Current status: Phase 03 engineering foundation validated locally on Windows.** Remote CI and review are separate gates. Phase 04 has not started.
+
+## Phase 03 handoff
+
+- Phase 01 and 02 were reviewed and approved before integration. [PR #2](https://github.com/akhmk/axiom/pull/2) merged into main at `96f3290`. The approved Phase 02 tip `ff420cc` is an ancestor and the merged tree exactly matches it. Phase 03 uses `feature/phase-03-infrastructure`, branched from that main revision.
+- [ADR 017](docs/adr/017.md) reconciles the infrastructure-only Phase 03 brief with the former M2 schedule. The virtual workspace builds one dependency-free `axiom-app` package. Edition 2024, resolver 3, Rust **1.100.1** with **1.85.0** minimum, committed Cargo.lock, no optional feature or new production dependency. The `axiom` binary emits help/version and local opt-in diagnostics; it does not edit files, run tools, access the network, or start a UI.
+- Windows 11 Pro x64 build 26300, MSVC 19.51.36260 and Windows SDK 10.0.26100.0. Verified formatting, workspace check, Clippy with warnings denied, 3 unit + 5 integration + 1 doc test, both feature modes, release and profiling builds. Rust 1.85.0 also passed the test suite with warnings denied. Verified the release executable's help/version and statuses 0, 1, 2, plus the one-node Cargo metadata/tree. Tests and builds ran locked and offline after provisioning.
+- Verified cargo-deny 0.22.3 with all four checks (advisories, bans, licenses, sources), and actionlint 1.7.12 for the GitHub workflow. Windows, Linux and macOS hosted validation is configured; do not infer a hosted pass from local results. Native Linux/macOS results need the corresponding runners.
+- See [development setup](docs/engineering/DEVELOPMENT_SETUP.md), [build system](docs/engineering/BUILD_SYSTEM.md), [dependency policy](docs/engineering/DEPENDENCY_POLICY.md), [CI strategy](docs/engineering/CI_STRATEGY.md), and [code quality](docs/engineering/CODE_QUALITY.md). MIT unchanged. No benchmark measurements, production certification, or security contact is implied.
+- Next gate: review the Phase 03 PR and verify hosted results before adopting its foundation. Do not begin Phase 04 without authorization. E1–E4 and production prerequisites remain unchanged; no buffer, filesystem, GUI, LSP, agent or enterprise code was implemented.
+
+## Historical Phase 02 stop point (superseded by the handoff above)
+
 **Phase 02 design ready for architecture review. Phase 03 is not authorized.** No production packages, toolchain installs, editor benchmarks, accounts or licensing changes. AXIOM remains a working name. Current license MIT.
 
 ## Phase 02 handoff

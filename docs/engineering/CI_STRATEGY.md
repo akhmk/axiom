@@ -1,0 +1,20 @@
+# CI strategy
+
+`ci.yml` checks pull requests to `main` and pushes to `main`. It runs independent native GitHub runners for Windows x64 MSVC (`windows-2025`), Linux x64 GNU (`ubuntu-24.04`), and macOS arm64 (`macos-15`). It verifies the host triple and current dependency-free workspace graph as well as the commands below. The Linux lane also tests the Rust 1.85.0 floor. Passing results refer only to the exact revision and runners used.
+
+```text
+cargo fmt --all -- --check
+cargo check --workspace --locked --offline
+cargo clippy --workspace --all-targets --locked --offline -- -D warnings
+cargo test --workspace --locked --offline
+cargo test --workspace --doc --locked --offline
+cargo check --workspace --no-default-features --locked --offline
+cargo check --workspace --all-features --locked --offline
+cargo build --workspace --release --locked --offline
+cargo +1.85.0 test --workspace --locked --offline
+cargo deny --locked check
+```
+
+The last command runs in a Linux supply-chain job with a versioned, SHA-256-pinned upstream cargo-deny binary and a fresh advisory fetch. Checks are mandatory, not ignored if an advisory source is unavailable. Do not interpret a pass as a full security audit. Validate changes to Actions with `actionlint` (locally verified tool version 1.7.12 when available).
+
+No `pull_request_target`, write permissions, workflow secrets, enablement of paid services, artifact signing, or deployment. Checkout actions are full-SHA pinned, with no persisted credentials. Avoid cross-PR cache trust; this small workspace has no caching. Outdated runs for the same branch or PR are canceled. Repository-level branch protection and required checks are controlled by the owner, not this workflow.

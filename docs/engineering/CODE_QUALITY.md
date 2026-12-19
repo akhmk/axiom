@@ -1,0 +1,9 @@
+# Code quality and diagnostics
+
+Use stable formatting. CI treats Clippy/compiler warnings as failures, including undocumented public items. Keep APIs narrow and document intent and error contracts. Do not opt into broad lint groups merely to increase counts. Justify any future narrowly scoped exception. Shared policy forbids unsafe code for this workspace. A future restricted FFI boundary needs a separately reviewed lint policy, explicit invariants and tests; it cannot weaken unrelated packages.
+
+Use recoverable errors for user input and operational failures, with typed representation where callers choose different recovery. Report invalid CLI input with exit 2, fatal init or I/O with exit 1, and success with exit 0. Invalid arguments print usage guidance; output failure reports a generic local diagnostic. No `unwrap` or `expect` in production. An internal invariant break must not silently continue changing data. Leave worker unwind/recovery handling to its actual implementation, not the CLI.
+
+`AXIOM_LOG=off|error|debug` controls local stderr diagnostics. The default is `error`. It never suppresses usage or invalid initialization settings. Debug reports only a static initialization message. Do not echo command arguments, OS error payloads, environment values, secrets, source, PII or workspace paths. There is no persistent log, external sink, or telemetry. Future structured diagnostics must preserve those boundaries; make redacted export explicit.
+
+Keep unit tests deterministic and document the CLI via doctests and integration tests that launch the real binary. Future property/fuzz and performance tests belong alongside the owning component or in a deliberately isolated tool workspace; add them only when their code, fixtures and invariants exist. [Architecture testing gates](../architecture/TESTING_STRATEGY.md) define when those validations are required.

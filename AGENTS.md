@@ -2,7 +2,7 @@
 
 ## Before work
 
-- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 02 stops at architecture review. No Phase 03 or foundational production code before explicit owner authorization.
+- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 03 uses the reviewed main baseline and ships infrastructure only; do not start the document core or another phase without authorization.
 - Check the Phase 01 dependency and reviewed Phase 02 history against origin before branching. Keep stacked changes focused. Do not merge automatically.
 - Inspect Git status, diff, branch, upstream and relevant files. Preserve existing user changes, untracked files, settings and [license](LICENSE). Never reset, clean, overwrite unrelated work, rewrite published history or force-push. Stage explicit paths and review the staged diff. Confirm the intended repository before publishing. No secrets, personal paths or private data in commits.
 - Work on one testable milestone. State the invariant, failing scenario and acceptance test before implementation. Avoid opportunistic dependencies, broad rewrites and unrelated formatting.
@@ -20,6 +20,8 @@
 - Prefer safe Rust. Justify any unsafe boundary with documented invariants, a safe alternative analysis, review and targeted tests. Audit dependency origin, compatibility, license and update cost. Never weaken certificate or signature checks for convenience.
 
 ## Verification and handoff
+
+- Use the pinned toolchain and lockfile. Follow the [build and CI gates](docs/engineering/CI_STRATEGY.md), including the Rust floor, CLI smoke, no-dependency boundary and supply-chain review. Validate normal use without network after provisioning. Never commit machine-specific tools, targets or test artifacts.
 
 - For documentation, verify relative paths, source IDs, dates, status claims, table shape and consistency. Distinguish vendor evidence, historical reports, local observations and hypotheses. Record unresolved evidence. Keep English repository documents concise.
 - Once a Rust workspace exists, run formatting checks, Clippy on supported targets, unit, integration and documentation tests with locked dependencies where applicable. Start with focused tests and run the affected suite. Include seeded differential, Unicode, property, cancellation, fault and recovery tests for relevant changes. Use disposable fixtures only. Preserve failing seeds.
