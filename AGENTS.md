@@ -25,6 +25,8 @@ Keep the CLI independent and the benchmark tool downstream of core only through 
 
 Read the [buffer contract](docs/engineering/TEXT_BUFFER.md) before changing text or coordinates. Keep Ropey private with LF-only metrics. No clamping, implicit normalization, unbounded snapshot retention or live writes by readers. Use the exact Version from the base snapshot. Validate the full batch before publishing and test CRLF seams, stale revisions, old roots and differential replay. Run Unicode conformance and bounded fuzz targets separately. Preserve failing seeds without committing user input.
 
+Keep the [allocation and coverage probes](experiments/phase-05/README.md) in disposable packages outside the workspace. Use ordinary release binaries for timing. Check mixed batches with byte-identical replacements for both conflicts and redundant tree updates.
+
 ## Verification and handoff
 
 - Use the pinned toolchain and lockfile. Follow the [build and CI gates](docs/engineering/CI_STRATEGY.md), including the Rust floor, CLI smoke, dependency direction and supply-chain review. Validate normal use without network after provisioning. Never commit machine-specific tools, targets or test artifacts.

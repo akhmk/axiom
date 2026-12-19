@@ -1,6 +1,6 @@
 //! In-process text component measurements. Separate from CLI schema v1.
 use crate::{fixture, platform, stats};
-use axiom_core::{Byte, Edit, Line, Snapshot, TextBuffer};
+use axiom_core::{Byte, Edit, Line, Scalar, Snapshot, TextBuffer};
 use std::{
     hint::black_box,
     io::{self, Error},
@@ -52,8 +52,10 @@ fn memory() -> Result<()> {
         if i % 64 == 0 {
             held.push(b.snapshot())
         }
-        let at = fixture::next(&mut seed) as usize % b.view().len_bytes();
-        b.insert(b.version(), Byte(at), "λ").map_err(Error::other)?;
+        // The synthetic text has no CRLF. Each insertion adds one scalar but two bytes.
+        let index = fixture::next(&mut seed) as usize % (100 * MIB + i);
+        let at = b.view().from_scalar(Scalar(index)).map_err(Error::other)?;
+        b.insert(b.version(), at, "λ").map_err(Error::other)?;
     }
     observe("edited_64", b.view())?;
     let edits: Vec<_> = (0..4096)
@@ -125,7 +127,7 @@ impl Case<'_> {
         let mut b = TextBuffer::from_text(&text).map_err(Error::other)?;
         check(b.view(), &text)?;
         let small = size <= 102400;
-        let n = if small { 1000 } else { 100 };
+        let n = if size <= MIB { 1000 } else { 100 };
         let scans = if small {
             100
         } else if size <= MIB {
@@ -261,6 +263,36 @@ impl Case<'_> {
             Ok((t, ()))
         })?;
         check(b.view(), &text)?;
+        if size == MIB {
+            // Keep any change in tree shape out of the retention and paste cases.
+            let mut mixed = TextBuffer::from_text(&text).map_err(Error::other)?;
+            let edits = [
+                Edit {
+                    range: Byte(0)..s.end(),
+                    text: &text,
+                },
+                Edit {
+                    range: s.end()..s.end(),
+                    text: "!",
+                },
+            ];
+            self.measure("mixed_batch", 100, 1, |_| {
+                let (t, delta) = timed!(
+                    mixed
+                        .apply_edits(mixed.version(), &edits)
+                        .map_err(Error::other)?
+                );
+                require(
+                    delta.changes().len() == 1
+                        && delta.changes()[0].new == (s.end()..Byte(size + 1)),
+                )?;
+                mixed
+                    .delete(mixed.version(), s.end()..Byte(size + 1))
+                    .map_err(Error::other)?;
+                Ok((t, ()))
+            })?;
+            check(mixed.view(), &text)?;
+        }
         let mut held = Vec::with_capacity(64);
         self.measure("retain_edit", 63, 1, |_| {
             let begin = Instant::now();
@@ -271,7 +303,8 @@ impl Case<'_> {
         require(held[0].len_bytes() == size && b.view().len_bytes() == size + 64)?;
         if size >= MIB {
             let paste = "z".repeat(MIB);
-            self.measure("paste_mib", 3, MIB, |_| {
+            let repeats = if size == MIB { 100 } else { 3 };
+            self.measure("paste_mib", repeats, MIB, |_| {
                 let (t, _) = timed!(
                     b.insert(b.version(), Byte(0), &paste)
                         .map_err(Error::other)?
@@ -280,7 +313,7 @@ impl Case<'_> {
                     .map_err(Error::other)?;
                 Ok((t, ()))
             })?;
-            self.measure("delete_mib", 3, MIB, |_| {
+            self.measure("delete_mib", repeats, MIB, |_| {
                 b.insert(b.version(), Byte(0), &paste)
                     .map_err(Error::other)?;
                 let (t, _) = timed!(

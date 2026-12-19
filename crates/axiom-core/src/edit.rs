@@ -247,10 +247,16 @@ impl TextBuffer {
                 return Err(Error::Overlap(b.start));
             }
         }
+        // Even identical replacements participate in overlap validation. Once
+        // validated, exclude them from both delta generation and tree mutation.
+        ordered.retain(|e| {
+            let range = e.range.start.0..e.range.end.0;
+            range.len() != e.text.len() || self.0.text.byte_slice(range) != e.text
+        });
         let mut out = ChangeSet {
             before: v,
             after: v,
-            changes: Vec::new(),
+            changes: Vec::with_capacity(ordered.len()),
         };
         let mut old_end = 0;
         let mut new_end = 0;
@@ -258,9 +264,6 @@ impl TextBuffer {
         for e in &ordered {
             let old = e.range.clone();
             let removed = old.end.0 - old.start.0;
-            if removed == e.text.len() && self.0.text.byte_slice(old.start.0..old.end.0) == e.text {
-                continue;
-            }
             shifts |= removed != e.text.len();
             let start = new_end + (old.start.0 - old_end);
             new_end = start + e.text.len();
@@ -292,7 +295,7 @@ impl TextBuffer {
         }
         // Opposite length deltas can cancel even across unchanged text.
         if shifts && size == self.0.len_bytes() && candidate.text == self.0.text {
-            out.changes.clear();
+            out.changes = Vec::new();
             return Ok(out);
         }
         for c in &mut out.changes {

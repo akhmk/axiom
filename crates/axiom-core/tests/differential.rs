@@ -56,7 +56,7 @@ fn verify(s: &str, view: &Snapshot, at: usize) -> Result<(), TestCaseError> {
     prop_assert_eq!(view.from_utf16_position(p), Ok(b));
     Ok(())
 }
-fn history(ops: &[[u8; 6]]) -> Result<(), TestCaseError> {
+pub(crate) fn history(ops: &[[u8; 6]]) -> Result<(), TestCaseError> {
     let mut text = String::from("a😀\r\nҚب");
     let mut b = TextBuffer::from_text(&text)?;
     let first = b.snapshot();
@@ -136,6 +136,13 @@ fn history(ops: &[[u8; 6]]) -> Result<(), TestCaseError> {
             let mut replay = String::new();
             let mut start = 0;
             for (idx, change) in c.changes().iter().enumerate() {
+                for (s, span, rows) in [
+                    (&old, &change.old, &change.old_lines),
+                    (&text, &change.new, &change.new_lines),
+                ] {
+                    let row = |at: Byte| s[..at.0].matches('\n').count();
+                    prop_assert_eq!(rows.clone(), Line(row(span.start))..Line(row(span.end) + 1));
+                }
                 replay.push_str(&old[start..change.old.start.0]);
                 prop_assert_eq!(replay.len(), change.new.start.0);
                 let inserted = c

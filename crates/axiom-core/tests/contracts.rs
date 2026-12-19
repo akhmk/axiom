@@ -155,6 +155,76 @@ fn batch_and_mapping() -> Result<(), Error> {
     Ok(())
 }
 #[test]
+fn mixed_batch_keeps_unchanged_ranges_and_checks_conflicts() -> Result<(), Error> {
+    let body = "Қ\r\n".repeat(2048);
+    let mut b = TextBuffer::from_text(&body)?;
+    let old = b.snapshot();
+    let same = Edit {
+        range: Byte(0)..old.end(),
+        text: &body,
+    };
+    let inside = Edit {
+        range: Byte(2)..Byte(2),
+        text: "!",
+    };
+    assert_eq!(
+        b.apply_edits(old.version(), &[same.clone(), inside]),
+        Err(Error::Overlap(Byte(2)))
+    );
+    assert_eq!(b.version(), old.version());
+    let end = old.end();
+    let append = Edit {
+        range: end..end,
+        text: "!",
+    };
+    let changes = b.apply_edits(old.version(), &[append, same])?;
+    assert_eq!(changes.changes().len(), 1);
+    assert_eq!(changes.changes()[0].old, end..end);
+    assert_eq!(changes.after().revision(), 1);
+    assert_eq!(old.chunks().collect::<String>(), body);
+    assert_eq!(b.view().chunks().collect::<String>(), body + "!");
+    assert_eq!(
+        changes.map(&old, b.view(), Byte(4), Affinity::Right)?,
+        Byte(4)
+    );
+    Ok(())
+}
+
+#[test]
+fn adjacent_replacements_form_crlf() -> Result<(), Error> {
+    let mut b = TextBuffer::from_text("ab")?;
+    let old = b.snapshot();
+    let changes = b.apply_edits(
+        old.version(),
+        &[
+            Edit {
+                range: Byte(1)..Byte(2),
+                text: "\n",
+            },
+            Edit {
+                range: Byte(0)..Byte(1),
+                text: "\r",
+            },
+        ],
+    )?;
+    let new = b.view();
+    assert_eq!(new.check(Byte(1)), Err(Error::SplitCrLf(Byte(1))));
+    assert_eq!(
+        changes.inserted(new, 0)?.map(|s| s.to_string()),
+        Some("\r".into())
+    );
+    assert_eq!(
+        changes.inserted(new, 1)?.map(|s| s.to_string()),
+        Some("\n".into())
+    );
+    for at in [Byte(0), Byte(1)] {
+        assert_eq!(changes.map(&old, new, at, Affinity::Left)?, Byte(0));
+        assert_eq!(changes.map(&old, new, at, Affinity::Right)?, Byte(2));
+    }
+    Ok(())
+}
+
+#[test]
 fn crlf_seams() -> Result<(), Error> {
     let mut b = TextBuffer::from_text("a\rx\nb")?;
     let old = b.snapshot();
@@ -378,7 +448,7 @@ fn uax29() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
-    assert!(count > 800);
+    assert_eq!(count, 853);
     println!("{count} cases");
     Ok(())
 }
