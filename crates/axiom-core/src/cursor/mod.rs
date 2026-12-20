@@ -13,7 +13,7 @@ pub use plan::{Action, EditingPlan};
 
 /// Identity local to a view. Survives motion, remapping and primary merges.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-pub struct SelectionId(u64);
+pub struct SelectionId(pub(crate) u64);
 
 /// A proposed grapheme edge and its insertion and seam bias.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -157,6 +157,59 @@ pub struct SelectionSet {
 }
 
 impl SelectionSet {
+    pub(crate) fn watermark(&self) -> u64 {
+        self.next
+    }
+    // Decode only into a private history candidate. Check every endpoint
+    // against its corresponding replayed snapshot before exposing a view.
+    pub(crate) fn recorded(
+        version: Version,
+        entries: Vec<Cursor>,
+        primary: usize,
+        next: u64,
+        limit: usize,
+    ) -> Result<Self, Error> {
+        if primary >= entries.len() || entries.len() > limit || limit > MAX_EDITS {
+            return Err(Error::InvalidSelection);
+        }
+        let mut ids = std::collections::BTreeSet::new();
+        for c in &entries {
+            if c.id.0 == 0
+                || c.id.0 > next
+                || !ids.insert(c.id)
+                || c.preferred.is_some_and(|p| p.0 > crate::MAX_BYTES)
+            {
+                return Err(Error::InvalidSelection);
+            }
+        }
+        let v = Self {
+            version,
+            entries,
+            primary,
+            next,
+            limit,
+        };
+        let mut check = v.clone();
+        check.normalize();
+        if check != v {
+            return Err(Error::InvalidSelection);
+        }
+        Ok(v)
+    }
+    pub(crate) fn restore(&self, s: &Snapshot, live: &Self) -> Result<Self, Error> {
+        if self.entries.len() > live.limit {
+            return Err(Error::Limit);
+        }
+        for c in &self.entries {
+            c.selection.check(s)?
+        }
+        Ok(Self {
+            version: s.version(),
+            next: live.next.max(self.next),
+            limit: live.limit,
+            ..self.clone()
+        })
+    }
     /// Start a view at a checked edge. Limit is the buffer batch limit.
     pub fn new(s: &Snapshot, at: Byte) -> Result<Self, Error> {
         Self::from_selections(s, &[Selection::caret(at)], 0, MAX_EDITS)

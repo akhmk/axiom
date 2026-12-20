@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub mod command;
 pub mod cursor;
 mod edit;
+pub mod history;
 mod snapshot;
 pub use edit::{Affinity, Change, ChangeSet, Edit, TextBuffer};
 pub use snapshot::{Boundary, Snapshot, TextSlice};

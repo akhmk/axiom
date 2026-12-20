@@ -63,7 +63,7 @@ pub struct Sequence {
     pub failure: Option<Failure>,
 }
 /// Last execution identities. No raw payload, key data or snapshot retained.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct State {
     /// Last admitted attempt.
     pub attempted: Option<&'static str>,
