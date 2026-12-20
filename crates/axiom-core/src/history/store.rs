@@ -2,6 +2,14 @@
 //! Synchronization, protection at rest and path safety are host obligations.
 use super::{Fault, Key, Result, Timeline, codec};
 use crate::BufferId;
+/// Serialize one trusted session view using history selection format 1.
+pub fn pack_view(view: &crate::cursor::SelectionSet) -> Result<Vec<u8>> {
+    codec::pack(view)
+}
+/// Recheck every persisted cursor against the recovered text before attaching.
+pub fn unpack_view(s: &crate::Snapshot, bytes: &[u8]) -> Result<crate::cursor::SelectionSet> {
+    codec::unpack(s, bytes)
+}
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
 /// One ordered checkpoint lane. Tick from a host timer even during continuous typing.

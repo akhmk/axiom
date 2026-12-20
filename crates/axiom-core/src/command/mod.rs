@@ -460,7 +460,7 @@ impl<'r> Session<'r> {
             source,
             def,
         } = plan;
-        if matches!(def.op, Op::Travel(_)) {
+        if matches!(def.op, Op::Travel(_) | Op::Host(_)) {
             return Err(Failure::Unavailable);
         }
         self.authorize(b.view(), source, def, request.base)?;

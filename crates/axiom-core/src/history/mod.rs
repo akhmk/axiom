@@ -274,6 +274,10 @@ impl<'r> Timeline<'r> {
     pub fn snapshot(&self) -> &Snapshot {
         self.buffer.view()
     }
+    /// Enumerate open view identities for a protected session checkpoint.
+    pub fn panes(&self) -> impl Iterator<Item = ViewId> + '_ {
+        self.views.keys().copied()
+    }
     /// Oldest retained node.
     pub fn root(&self) -> NodeId {
         self.root

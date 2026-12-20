@@ -88,6 +88,7 @@ pub(super) enum Op {
     Enter,
     Exit,
     Travel(bool),
+    Host(bool),
 }
 use Op::*;
 /// Public metadata for one synchronous, visible, nondeprecated builtin.
@@ -104,6 +105,13 @@ impl Definition {
     /// Required capabilities and history classification.
     pub fn effect(&self) -> Effect {
         match self.op {
+            Host(write) => {
+                if write {
+                    Effect::Edit
+                } else {
+                    Effect::View
+                }
+            }
             Travel(_) | Insert | Replace | Delete | Erase(_) | Newline | Tab | DeleteLine
             | Duplicate => Effect::Edit,
             Enter | Exit => Effect::Mode,
@@ -131,7 +139,7 @@ impl Definition {
     pub fn recordable(&self) -> bool {
         self.schema() == Schema::Empty
             && self.effect() != Effect::Mode
-            && !matches!(self.op, Travel(_))
+            && !matches!(self.op, Travel(_) | Host(_))
     }
     /// Argument and resource checks. Coordinate admission belongs to planning.
     pub fn validate(&self, major: u16, arg: Arg<'_>, count: usize) -> Result<(), Failure> {
@@ -361,6 +369,87 @@ enum Entry {
 /// Host-owned deterministic index. Reservation never grants execution.
 pub struct Registry(BTreeMap<String, Entry>);
 impl Registry {
+    /// Host-only actions with typed arguments supplied separately by the workspace owner.
+    /// A session can authorize these actions but never execute a filesystem effect.
+    pub fn with_workspace() -> Result<Self, Failure> {
+        let mut r = Self::with_history()?;
+        static HOST: &[Definition] = &[
+            Definition {
+                id: "document.new",
+                title: "new document",
+                op: Host(false),
+            },
+            Definition {
+                id: "document.recover",
+                title: "Inspect protected session",
+                op: Host(false),
+            },
+            Definition {
+                id: "document.open",
+                title: "open document",
+                op: Host(false),
+            },
+            Definition {
+                id: "document.close",
+                title: "close document",
+                op: Host(false),
+            },
+            Definition {
+                id: "document.save",
+                title: "save document",
+                op: Host(true),
+            },
+            Definition {
+                id: "document.save_as",
+                title: "save as document",
+                op: Host(true),
+            },
+            Definition {
+                id: "document.copy",
+                title: "copy document",
+                op: Host(true),
+            },
+            Definition {
+                id: "document.reload",
+                title: "reload document",
+                op: Host(true),
+            },
+            Definition {
+                id: "workspace.add_root",
+                title: "add root workspace",
+                op: Host(false),
+            },
+            Definition {
+                id: "workspace.remove_root",
+                title: "remove root workspace",
+                op: Host(false),
+            },
+            Definition {
+                id: "filesystem.create_directory",
+                title: "create directory filesystem",
+                op: Host(true),
+            },
+            Definition {
+                id: "filesystem.copy",
+                title: "copy filesystem",
+                op: Host(true),
+            },
+            Definition {
+                id: "filesystem.move",
+                title: "move filesystem",
+                op: Host(true),
+            },
+            Definition {
+                id: "filesystem.delete",
+                title: "delete filesystem",
+                op: Host(true),
+            },
+        ];
+        for def in HOST {
+            r.insert(def.id, Entry::Builtin(def))?
+        }
+        Ok(r)
+    }
     /// Also admit commands implemented by the document history owner.
     pub fn with_history() -> Result<Self, Failure> {
         static TRAVEL: [Definition; 2] = [
