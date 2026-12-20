@@ -192,6 +192,30 @@ fn virtualization_refuses_partial_paragraphs() -> Result<()> {
 }
 
 #[test]
+fn cjk_rtl_fallback_keeps_logical_graphemes() -> Result<()> {
+    // Minimized from seed 110011 on macOS arm64.
+    let mut layout = Layout::new().unwrap();
+    let b = TextBuffer::from_text("資ع")?;
+    let s = b.view();
+    let set = SelectionSet::new(s, Byte(0))?;
+    let mut v = Viewport::new(900, 180, 0.5, Font::default()).unwrap();
+    let f = layout.prepare(s, &set, &mut v, true).unwrap();
+    let cells = &f.rows[0].row.cells;
+    assert_eq!(cells.len(), 2);
+    assert_eq!(cells[0].range, 0..3);
+    assert_eq!(cells[1].range, 3..5);
+    assert!(cells[0].start < cells[0].end && cells[1].start > cells[1].end);
+    for cell in cells {
+        let x = f.origin() + cell.start * 0.75 + cell.end * 0.25;
+        let hit = f.hit(s, &v, x, 1.).unwrap();
+        assert!(s.boundary(hit)?.is_some());
+        assert!(f.point(hit).is_some());
+    }
+    assert_eq!(s.chunks().collect::<String>(), "資ع");
+    Ok(())
+}
+
+#[test]
 fn seeded_unicode_hit_property() {
     let l = std::cell::RefCell::new(Layout::new().unwrap());
     let mut runner = TestRunner::new(Config {

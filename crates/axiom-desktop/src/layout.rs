@@ -158,7 +158,12 @@ impl Row {
         let mut spans = vec![None::<(f32, f32, bool)>; edges.len() - 1];
         let mut work = 0;
         for g in &glyphs {
-            if g.start >= g.end || g.end > text.len() || !g.x.is_finite() || !g.w.is_finite() {
+            if g.start >= g.end
+                || text.get(g.start..g.end).is_none()
+                || ![g.x, g.y, g.w, g.x_offset, g.y_offset]
+                    .into_iter()
+                    .all(f32::is_finite)
+            {
                 return Err(Error::Shape);
             }
             let lo = edges.partition_point(|&i| i <= g.start) - 1;
@@ -334,12 +339,55 @@ impl Layout {
             AttrsList::new(&attrs),
             Shaping::Advanced,
         );
+        // A broken fallback face can poison all subsequent advances (including
+        // tab stops). Retry shaping from the original bytes, never patch x in
+        // the finished row. Bound the number of retries even with bad fonts.
+        for attempt in 0..=2 {
+            let shaped = line.shape(&mut self.fonts, f.tabs);
+            let bad = shaped
+                .spans
+                .iter()
+                .flat_map(|span| &span.words)
+                .flat_map(|word| &word.glyphs)
+                .find(|g| {
+                    ![
+                        g.x_advance,
+                        g.y_advance,
+                        g.x_offset,
+                        g.y_offset,
+                        g.ascent,
+                        g.descent,
+                    ]
+                    .into_iter()
+                    .all(f32::is_finite)
+                });
+            let Some(g) = bad else { break };
+            if attempt == 2 {
+                return Err(Error::Shape);
+            }
+            self.fonts.db_mut().remove_face(g.font_id);
+            self.family = None;
+            line.reset_shaping();
+        }
         let lines = line.layout(&mut self.fonts, v.px(), width, wrap, None, f.tabs);
         lines
             .iter()
             .map(|l| {
                 let baseline = ((v.height_px() + l.max_ascent - l.max_descent) * 0.5).round();
-                Row::build(text, l.glyphs.clone(), baseline, l.w)
+                let row = Row::build(text, l.glyphs.clone(), baseline, l.w);
+                #[cfg(test)]
+                if row.is_err() {
+                    eprintln!(
+                        "Rejected layout: baseline={baseline}, width={}, glyphs={:?}",
+                        l.w,
+                        l.glyphs
+                            .iter()
+                            .take(6)
+                            .map(|g| (g.start, g.end, g.x, g.w))
+                            .collect::<Vec<_>>()
+                    );
+                }
+                row
             })
             .collect()
     }
