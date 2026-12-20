@@ -184,6 +184,42 @@ fn canonical_inverse_and_complete_replacement() -> Result<()> {
     Ok(())
 }
 #[test]
+fn adjacent_edits_that_cancel_do_not_create_unreplayable_steps() -> Result<()> {
+    let r = Registry::with_history()?;
+    let mut t = setup(&r, "abc")?;
+    t.attach(B, SelectionSet::new(t.snapshot(), Byte(1))?, WRITE)?;
+    let budget = Budget::default();
+    let edits = [
+        Edit {
+            range: Byte(0)..Byte(1),
+            text: "",
+        },
+        Edit {
+            range: Byte(1)..Byte(2),
+            text: "ab",
+        },
+        Edit {
+            range: Byte(2)..Byte(3),
+            text: "C",
+        },
+    ];
+    let a = t.view(A)?.stamp();
+    let b = t.view(B)?.stamp();
+    assert!(t.batch(A, a, 0, &edits[..2], &budget)?.changes.is_empty());
+    assert_eq!(t.groups(), 0);
+    assert_eq!(t.view(A)?.stamp(), a);
+    assert_eq!(t.view(B)?.stamp(), b);
+    let result = t.batch(A, a, 1, &edits, &budget)?;
+    assert_eq!(result.changes[0].changes().len(), 1);
+    assert_eq!(value(&t), "abC");
+    t.undo(input(&t, A, 2)?, &budget)?;
+    assert_eq!(value(&t), "abc");
+    t.redo(input(&t, A, 3)?, &budget)?;
+    assert_eq!(value(&t), "abC");
+    t.validate()
+}
+
+#[test]
 fn shared_views_reverse_and_close() -> Result<()> {
     let r = Registry::with_history()?;
     let mut t = setup(&r, "abc def")?;

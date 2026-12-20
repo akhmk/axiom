@@ -415,16 +415,11 @@ impl<'r> Timeline<'r> {
                         && e.after == history.before
                 })
         };
-        let mut staged = Staged {
+        let staged = Staged {
             trial,
             views,
             delta: history.delta,
         };
-        for (id, session) in &mut staged.views {
-            if *id != input.view {
-                session.remap(self.snapshot(), staged.trial.view(), &staged.delta)?
-            }
-        }
         let tx = explicit.and_then(|v| v.1);
         self.publish(
             input,
@@ -452,10 +447,6 @@ impl<'r> Timeline<'r> {
             self.boundary();
             return Ok(self.outcome(Vec::new()));
         }
-        let mut views = self.stages();
-        for other in views.values_mut() {
-            other.remap(self.snapshot(), trial.view(), &delta)?
-        }
         self.publish(
             Input {
                 view,
@@ -465,7 +456,7 @@ impl<'r> Timeline<'r> {
             },
             Staged {
                 trial,
-                views,
+                views: self.stages(),
                 delta,
             },
             "host.batch",
@@ -486,11 +477,31 @@ impl<'r> Timeline<'r> {
         budget: &Budget,
     ) -> Result<Outcome> {
         let Staged {
-            trial,
-            views,
-            delta,
+            mut trial,
+            mut views,
+            mut delta,
         } = staged;
-        let step = Batch::capture(self.snapshot(), trial.view(), &delta)?;
+        let mut step = Batch::capture(self.snapshot(), trial.view(), &delta)?;
+        // Adjacent replacements can cancel only after inverse seams are
+        // joined. Never record a group that the buffer would ignore on replay.
+        let count = step.0.len();
+        step.0.retain(|p| p.removed != p.inserted);
+        let host = command == "host.batch";
+        if step.0.is_empty() {
+            budget.check()?;
+            self.boundary();
+            return Ok(self.outcome(Vec::new()));
+        }
+        if host && step.0.len() != count {
+            // Map all views only through the effective replacements.
+            trial = self.buffer.stage();
+            delta = step.replay(&mut trial, true)?;
+        }
+        for (id, session) in &mut views {
+            if host || *id != input.view {
+                session.remap(self.snapshot(), trial.view(), &delta)?
+            }
+        }
         let acting = views.get(&input.view).ok_or(Fault::Unknown)?;
         let after = acting.view().clone();
         let stamp = acting.stamp();
