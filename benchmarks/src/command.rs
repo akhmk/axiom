@@ -111,8 +111,7 @@ pub(crate) fn run(mode: &str) -> Result<()> {
     let mut resolver = bindings.resolver(200).map_err(Error::other)?;
     let ctx = Context {
         focus: 1,
-        mode: s.mode(),
-        stamp: s.stamp(),
+        session: &s,
     };
     for name in ["validate100", "prepare100", "deny100", "key100"] {
         case.measure(name, n, 100, |_| {

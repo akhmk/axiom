@@ -1,5 +1,5 @@
 //! Platform-independent shortcut resolution for host-normalized input.
-use super::{Call, Failure, Mode, Registry, Stamp, Step};
+use super::{Call, Definition, Failure, Mode, Registry, Session, Source, Stamp, Step};
 use std::collections::BTreeMap;
 /// One normalized input identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -41,14 +41,17 @@ pub struct Scope {
     pub layer: Layer,
 }
 /// Current routing context, including the policy and view generation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Context {
+#[derive(Clone, Copy)]
+pub struct Context<'a> {
     /// Focused control.
     pub focus: u64,
-    /// Active interaction mode.
-    pub mode: Mode,
-    /// Invalidate chords after state or policy changes.
-    pub stamp: Stamp,
+    /// Borrow current state only during resolution. No borrow survives a chord.
+    pub session: &'a Session<'a>,
+}
+impl Context<'_> {
+    fn identity(self) -> (u64, Stamp) {
+        (self.focus, self.session.stamp())
+    }
 }
 /// One transition. Submit a match to normal command authorization.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,7 +70,11 @@ pub enum Resolution {
 
 /// Build before starting a resolver. Maximum 4,096 shortcuts, four strokes each.
 #[derive(Default)]
-pub struct Bindings(BTreeMap<Vec<Stroke>, BTreeMap<Scope, Step>>, usize);
+pub struct Bindings(BTreeMap<Vec<Stroke>, BTreeMap<Scope, Binding>>, usize);
+struct Binding {
+    definition: &'static Definition,
+    count: usize,
+}
 impl Bindings {
     /// Bind an argument-free command. Equal-rank conflicts leave the map intact.
     pub fn bind(
@@ -99,8 +106,8 @@ impl Bindings {
         }
         entry.insert(
             scope,
-            Step {
-                id: d.id,
+            Binding {
+                definition: d,
                 count: call.count,
             },
         );
@@ -125,7 +132,7 @@ pub struct Resolver<'a> {
     map: &'a Bindings,
     timeout_ms: u64,
     path: Vec<Stroke>,
-    pending: Option<(Context, u64, Option<Step>)>,
+    pending: Option<((u64, Stamp), u64, Option<Step>)>,
 }
 impl Resolver<'_> {
     /// Escape, IME takeover or focus loss.
@@ -135,9 +142,9 @@ impl Resolver<'_> {
         Resolution::Cancelled
     }
     /// Poll before delivering each key. Submit any shorter match first.
-    pub fn tick(&mut self, c: Context, now: u64) -> Option<Resolution> {
+    pub fn tick(&mut self, c: Context<'_>, now: u64) -> Option<Resolution> {
         let (old, until, exact) = self.pending?;
-        if old != c {
+        if old != c.identity() {
             return Some(self.cancel());
         }
         if now < until {
@@ -150,7 +157,7 @@ impl Resolver<'_> {
     /// If a pending timer has expired, poll it first and retry this input.
     pub fn press(
         &mut self,
-        c: Context,
+        c: Context<'_>,
         key: Stroke,
         now: u64,
         protected: bool,
@@ -160,7 +167,7 @@ impl Resolver<'_> {
             return Ok(Resolution::Miss);
         }
         if let Some((old, until, _)) = self.pending {
-            if old != c {
+            if old != c.identity() {
                 self.cancel();
             } else if now >= until {
                 return Err(Failure::Timeout);
@@ -177,11 +184,18 @@ impl Resolver<'_> {
             if !path.starts_with(&self.path) {
                 break;
             }
-            if let Some((_, step)) = choices.iter().rev().find(|(s, _)| {
-                s.focus.is_none_or(|x| x == c.focus) && s.mode.is_none_or(|m| m == c.mode)
+            if let Some((_, binding)) = choices.iter().rev().find(|(s, b)| {
+                s.focus.is_none_or(|x| x == c.focus)
+                    && s.mode.is_none_or(|m| m == c.session.mode())
+                    && c.session
+                        .availability(Source::Keyboard, b.definition)
+                        .is_ok()
             }) {
                 if path == &self.path {
-                    exact = Some(*step)
+                    exact = Some(Step {
+                        id: binding.definition.id,
+                        count: binding.count,
+                    })
                 } else {
                     longer = true;
                     break;
@@ -189,7 +203,7 @@ impl Resolver<'_> {
             }
         }
         if longer {
-            self.pending = Some((c, until, exact));
+            self.pending = Some((c.identity(), until, exact));
             Ok(if exact.is_some() {
                 Resolution::Ambiguous
             } else {

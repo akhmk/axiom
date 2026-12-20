@@ -1,6 +1,8 @@
 //! Headless synchronous dispatch. Only the trusted host owns a Session and writer.
 //! Inputs cannot supply authority. See the engineering contract for retention.
 mod execute;
+mod pending;
+pub use pending::{Pending, Progress};
 pub mod keys;
 mod registry;
 mod replay;
@@ -322,6 +324,15 @@ impl<'r> Session<'r> {
         def: &Definition,
         base: Stamp,
     ) -> Result<(), Failure> {
+        self.availability(source, def)?;
+        if base != self.stamp || s.version() != base.version {
+            return Err(Failure::Stale);
+        }
+        Ok(())
+    }
+    /// Filter discovery and key candidates against the current view and grants.
+    /// Preparation and execution additionally check the actual snapshot.
+    pub fn availability(&self, source: Source, def: &Definition) -> Result<(), Failure> {
         if matches!(source, Source::Extension | Source::Agent) || self.denied.contains(def.id) {
             return Err(Failure::Denied);
         }
@@ -331,9 +342,6 @@ impl<'r> Session<'r> {
         }
         if !a.interact || !a.read || (def.effect() == Effect::Edit && !a.write) {
             return Err(Failure::Denied);
-        }
-        if base != self.stamp || s.version() != base.version {
-            return Err(Failure::Stale);
         }
         if a.read_only && def.effect() == Effect::Edit {
             return Err(Failure::Unavailable);

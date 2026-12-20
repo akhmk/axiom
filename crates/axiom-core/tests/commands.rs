@@ -31,6 +31,107 @@ const INSERT: &str = "editor.text.insert";
 const RIGHT: &str = "editor.cursor.right";
 
 #[test]
+fn deferred_work_never_holds_a_writer_or_reuses_old_grants() -> Result<(), Failure> {
+    let r = Registry::new()?;
+    let mut b = TextBuffer::new()?;
+    let mut s = session(&r, &b)?;
+    let make = |s: &Session<'_>, b: &TextBuffer| {
+        s.prepare(
+            b.view(),
+            USER,
+            Request {
+                base: s.stamp(),
+                call: Call::new("editor.text.tab"),
+            },
+        )?
+        .defer(Budget::default(), 10)
+    };
+    let waiting = make(&s, &b)?;
+    let worker = waiting.progress();
+    worker.report(8)?;
+    worker.report(2)?;
+    assert_eq!(worker.read(), (8, 10));
+    assert_eq!(worker.report(11), Err(Failure::Arguments));
+    waiting.cancel();
+    assert_eq!(worker.report(10), Err(Failure::Cancelled));
+    assert_eq!(
+        waiting.complete(&mut s, &mut b, Ok(())).err(),
+        Some(Failure::Cancelled)
+    );
+    assert_eq!(
+        make(&s, &b)?
+            .complete(&mut s, &mut b, Err(Failure::Conflict))
+            .err(),
+        Some(Failure::Conflict)
+    );
+    let waiting = make(&s, &b)?;
+    s.policy(Access::default())?;
+    assert_eq!(
+        waiting.complete(&mut s, &mut b, Ok(())).err(),
+        Some(Failure::Denied)
+    );
+    s.policy(ACCESS)?;
+    let waiting = make(&s, &b)?;
+    assert!(b.view().is_empty());
+    make(&s, &b)?.complete(&mut s, &mut b, Ok(()))?;
+    assert_eq!(
+        waiting.complete(&mut s, &mut b, Ok(())).err(),
+        Some(Failure::Stale)
+    );
+    assert_eq!(text(&b), "\t");
+    Ok(())
+}
+
+#[test]
+fn denied_prefix_and_override_do_not_shadow_allowed_keys() -> Result<(), Failure> {
+    let r = Registry::new()?;
+    let b = TextBuffer::new()?;
+    let mut s = session(&r, &b)?;
+    let mut map = Bindings::default();
+    let a = Stroke(Key::Logical('a'), 2);
+    let core = Scope {
+        layer: Layer::Builtin,
+        focus: None,
+        mode: None,
+    };
+    let user = Scope {
+        layer: Layer::User,
+        ..core
+    };
+    let tab = Call::new("editor.text.tab");
+    map.bind(&r, &[a], core, Call::new(RIGHT))?;
+    map.bind(&r, &[a], user, tab)?;
+    map.bind(&r, &[a, a], user, tab)?;
+    let mut keys = map.resolver(50)?;
+    assert_eq!(
+        keys.press(
+            Context {
+                session: &s,
+                focus: 1
+            },
+            a,
+            0,
+            false
+        )?,
+        Resolution::Ambiguous
+    );
+    s.restrict(tab.id, true)?;
+    let ctx = Context {
+        session: &s,
+        focus: 1,
+    };
+    assert_eq!(keys.tick(ctx, 50), Some(Resolution::Cancelled));
+    assert_eq!(
+        keys.press(ctx, a, 51, false)?,
+        Resolution::Match(Step {
+            id: RIGHT,
+            count: 1
+        })
+    );
+    Ok(())
+}
+
+#[test]
 fn catalogue() -> Result<(), Failure> {
     let mut r = Registry::new()?;
     for id in ["", "a", "A.b", "a..b", "a.b-", "a.с", "a.1"] {
@@ -313,8 +414,7 @@ fn keys_modes_wire() -> Result<(), Failure> {
     assert_eq!(s.mode(), Mode::Normal);
     let ctx = Context {
         focus: 5,
-        mode: s.mode(),
-        stamp: s.stamp(),
+        session: &s,
     };
     let scope = Scope {
         focus: None,

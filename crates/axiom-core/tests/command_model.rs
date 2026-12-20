@@ -141,8 +141,7 @@ pub(crate) fn scenario(data: &[u8]) -> Result<(), TestCaseError> {
             }
             9 => {
                 let ctx = Context {
-                    stamp: old,
-                    mode: s.mode(),
+                    session: &s,
                     focus: 0,
                 };
                 prop_assert_eq!(keys.press(ctx, key, 0, false)?, Resolution::Pending);
