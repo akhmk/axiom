@@ -6,11 +6,63 @@ ignore = []
 version = 2
 allow = ["MIT"]
 # Phase 09 review only, see DEPENDENCY_POLICY.md. Revisit before 2027-03-20.
-exceptions = [{ name = "subtle", version = "=2.6.1", allow = ["BSD-3-Clause"] }]
+exceptions = [
+    { name = "subtle", version = "=2.6.1", allow = ["BSD-3-Clause"] },
+    # ADR 021 desktop graph only. Review by 2027-03-20 before distribution.
+    { name = "ab_glyph", version = "=0.2.33", allow = ["Apache-2.0"] },
+    { name = "ab_glyph_rasterizer", version = "=0.1.10", allow = ["Apache-2.0"] },
+    { name = "arrayref", version = "=0.3.9", allow = ["BSD-2-Clause"] },
+    { name = "codespan-reporting", version = "=0.12.0", allow = ["Apache-2.0"] },
+    { name = "dpi", version = "=0.1.2", allow = ["Apache-2.0"] },
+    { name = "foldhash", version = "=0.1.5", allow = ["Zlib"] },
+    { name = "foldhash", version = "=0.2.0", allow = ["Zlib"] },
+    { name = "gethostname", version = "=1.1.0", allow = ["Apache-2.0"] },
+    { name = "hexf-parse", version = "=0.2.1", allow = ["CC0-1.0"] },
+    { name = "libloading", version = "=0.8.9", allow = ["ISC"] },
+    { name = "owned_ttf_parser", version = "=0.25.3", allow = ["Apache-2.0"] },
+    { name = "self_cell", version = "=1.3.0", allow = ["Apache-2.0"] },
+    { name = "slotmap", version = "=1.1.1", allow = ["Zlib"] },
+    { name = "spirv", version = "=0.3.0", allow = ["Apache-2.0"] },
+    { name = "tiny-skia", version = "=0.11.4", allow = ["BSD-3-Clause"] },
+    { name = "tiny-skia-path", version = "=0.11.4", allow = ["BSD-3-Clause"] },
+    { name = "unicode-ident", version = "=1.0.27", allow = ["Unicode-3.0"] },
+    { name = "unicode-linebreak", version = "=0.1.5", allow = ["Apache-2.0"] },
+    { name = "winit", version = "=0.30.13", allow = ["Apache-2.0"] },
+    { name = "yoke", version = "=0.8.4", allow = ["Unicode-3.0"] },
+    { name = "yoke-derive", version = "=0.8.4", allow = ["Unicode-3.0"] },
+    { name = "zerofrom", version = "=0.1.8", allow = ["Unicode-3.0"] },
+    { name = "zerofrom-derive", version = "=0.1.8", allow = ["Unicode-3.0"] },
+]
 
 [bans]
 multiple-versions = "deny"
 wildcards = "deny"
+# Exact older transitive lines only. Revisit with the desktop review.
+skip = [
+    { name = "bitflags", version = "=1.3.2" },
+    { name = "core-foundation", version = "=0.9.4" },
+    { name = "core-graphics-types", version = "=0.1.3" },
+    { name = "foldhash", version = "=0.1.5" },
+    { name = "font-types", version = "=0.10.1" },
+    { name = "getrandom", version = "=0.3.4" },
+    { name = "hashbrown", version = "=0.15.5" },
+    { name = "jni-sys", version = "=0.3.1" },
+    { name = "linux-raw-sys", version = "=0.4.15" },
+    { name = "r-efi", version = "=5.3.0" },
+    { name = "read-fonts", version = "=0.35.0" },
+    { name = "redox_syscall", version = "=0.4.1" },
+    { name = "redox_syscall", version = "=0.5.18" },
+    { name = "rustix", version = "=0.38.44" },
+    { name = "skrifa", version = "=0.37.0" },
+    { name = "syn", version = "=2.0.119" },
+    { name = "thiserror", version = "=1.0.69" },
+    { name = "thiserror-impl", version = "=1.0.69" },
+    { name = "windows-link", version = "=0.2.1" },
+    { name = "windows-link", version = "=0.100.0" },
+    { name = "windows-sys", version = "=0.52.0" },
+    { name = "windows-sys", version = "=0.59.0" },
+    { name = "windows-sys", version = "=0.61.2" },
+]
 
 [sources]
 unknown-registry = "deny"
