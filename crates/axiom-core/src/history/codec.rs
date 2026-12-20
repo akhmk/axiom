@@ -362,3 +362,33 @@ pub(super) fn install(t: &mut Timeline<'_>, bytes: &[u8]) -> Result<()> {
     *t = candidate;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn invalid_active_node_and_preferred_child_fail_even_with_valid_checksum() -> Result<()> {
+        let registry = Registry::with_history()?;
+        let key = Key {
+            workspace: 1,
+            document: 2,
+            history: 3,
+        };
+        let mut t = Timeline::new(&registry, key, TextBuffer::new()?, Limits::default())?;
+        let image = encode(&t, 1, 1024)?;
+        let original = t.snapshot().version();
+        // Empty root checkpoint. The active ID follows the generation and
+        // root. The preferred child follows both lengths and the vertex ID.
+        for offset in [72, 104] {
+            let mut bad = image.clone();
+            bad[offset] = 1;
+            let n = bad.len() - 4;
+            let sum = checksum(&bad[..n]);
+            bad[n..].copy_from_slice(&sum.to_le_bytes());
+            assert_eq!(install(&mut t, &bad), Err(Fault::Corrupt));
+            assert_eq!(t.snapshot().version(), original);
+            t.validate()?;
+        }
+        Ok(())
+    }
+}

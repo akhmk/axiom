@@ -228,3 +228,31 @@ fn interrupted_file_commit() -> Result<()> {
     fs::remove_file(q)?;
     Ok(())
 }
+
+#[test]
+fn synchronized_files_reopen_after_pruning_and_erase() -> Result<()> {
+    let (a, b) = (scratch("persist-a"), scratch("persist-b"));
+    let r = Registry::with_history()?;
+    let mut t = setup(&r, "", KEY)?;
+    let mut db = Store::open(&mut t, [create(&a)?, create(&b)?], OK, durable)?;
+    let base = add(&mut t, "abc")?;
+    db.commit(&t, OK)?;
+    add(&mut t, "def")?;
+    t.prune(base)?;
+    db.commit(&t, OK)?;
+    drop(db);
+    let mut reopened = setup(&r, "abcdef", KEY)?;
+    let open = |p| OpenOptions::new().read(true).write(true).open(p);
+    let active = Store::open(&mut reopened, [open(&a)?, open(&b)?], OK, durable)?;
+    assert_eq!(active.status().generation, 2);
+    assert_eq!(reopened.root(), base);
+    reopened.undo(input(&reopened)?, &Budget::default())?;
+    assert_eq!(reopened.snapshot().chunks().collect::<String>(), "abc");
+    assert!(!reopened.can_undo());
+    drop(active.erase()?);
+    for p in [a, b] {
+        assert_eq!(p.metadata()?.len(), 0);
+        fs::remove_file(p)?;
+    }
+    Ok(())
+}

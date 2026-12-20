@@ -8,6 +8,11 @@ pub(super) struct Patch {
     pub inserted: String,
 }
 pub(super) struct Batch(pub Vec<Patch>);
+fn copy(slice: crate::TextSlice<'_>) -> String {
+    let mut text = String::with_capacity(slice.len_bytes());
+    text.extend(slice.chunks());
+    text
+}
 impl Batch {
     pub fn capture(a: &Snapshot, b: &Snapshot, delta: &ChangeSet) -> Result<Self> {
         a.require(delta.before())?;
@@ -39,8 +44,8 @@ impl Batch {
             edits.push(Patch {
                 old: lo,
                 new: start,
-                removed: a.slice(Byte(lo)..Byte(hi))?.chunks().collect(),
-                inserted: b.slice(Byte(start)..Byte(end))?.chunks().collect(),
+                removed: copy(a.slice(Byte(lo)..Byte(hi))?),
+                inserted: copy(b.slice(Byte(start)..Byte(end))?),
             });
         }
         Ok(Self(edits))

@@ -90,6 +90,39 @@ fn alternatives_and_monotonic_publications() -> Result<()> {
     assert!(add(&mut t, 1, "x")? > d);
     t.validate()
 }
+
+#[test]
+fn macro_prefix_is_reversible_and_coordinates_never_rebased() -> Result<()> {
+    let r = Registry::with_history()?;
+    let mut t = setup(&r, "")?;
+    let m = axiom_core::command::Macro::import(&r, &[Call::new("editor.text.tab"); 3])?;
+    let budget = Budget::default();
+    let mut committed = 0;
+    let result = t.play(input(&t, A, 0)?, &m, &budget, |_| {
+        committed += 1;
+        if committed == 2 {
+            budget.cancel()
+        }
+    });
+    assert_eq!(result, Err(Fault::Command(Failure::Cancelled)));
+    assert_eq!(value(&t), "\t\t");
+    assert_eq!(t.groups(), 1);
+    let budget = Budget::default();
+    t.undo(input(&t, A, 1)?, &budget)?;
+    assert_eq!(value(&t), "");
+    let mut group = t.begin(A, Source::Keyboard, None)?;
+    group.append(2, insert("abc"), &budget)?;
+    let absolute = Call {
+        arg: Arg::At(Byte(1)),
+        ..Call::new("editor.multicursor.add")
+    };
+    assert_eq!(
+        group.append(3, absolute, &budget).err(),
+        Some(Fault::Command(Failure::Stale))
+    );
+    group.finish();
+    t.validate()
+}
 #[test]
 fn typing_explicit_and_failure_boundaries() -> Result<()> {
     let r = Registry::with_history()?;

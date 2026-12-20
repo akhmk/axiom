@@ -506,14 +506,16 @@ impl<'r> Timeline<'r> {
             {
                 return Err(Fault::Group);
             }
-            let old = e.cost();
-            let mut batches = Vec::with_capacity(e.batches.len() + 1);
-            let charge =
-                old - e.batches.capacity() * size_of::<Batch>() - size_of_val(e.after.cursors())
-                    + batches.capacity() * size_of::<Batch>()
-                    + size_of_val(after.cursors())
-                    + step.cost();
-            let used = self.used - old + charge;
+            // Account only for the increment. A full rescan and a fresh vector
+            // per key make continuous typing quadratic in the group length.
+            let cap = e.batches.capacity();
+            let grow = (cap == e.batches.len())
+                .then(|| Vec::with_capacity((cap * 2).min(self.limits.steps)));
+            let extra = grow.as_ref().map_or(0, |v| v.capacity() - cap);
+            let used = self.used - size_of_val(e.after.cursors())
+                + size_of_val(after.cursors())
+                + extra * size_of::<Batch>()
+                + step.cost();
             if used > self.limits.bytes {
                 return Err(Fault::Limit);
             }
@@ -522,9 +524,11 @@ impl<'r> Timeline<'r> {
                 .get_mut(&active)
                 .and_then(|v| v.body.as_mut())
                 .ok_or(Fault::Corrupt)?;
-            batches.append(&mut e.batches);
-            batches.push(step);
-            e.batches = batches;
+            if let Some(mut larger) = grow {
+                larger.append(&mut e.batches);
+                e.batches = larger;
+            }
+            e.batches.push(step);
             e.after = after;
             e.meta.steps += 1;
             e.meta.last = now;
@@ -572,6 +576,24 @@ impl<'r> Timeline<'r> {
         self.views = views;
         Ok(self.outcome(vec![delta]))
     }
+    /// Replay validated relative commands as one undo group. Report each
+    /// committed step immediately. An error leaves that prefix undoable.
+    pub fn play(
+        &mut self,
+        input: Input,
+        recording: &crate::command::Macro,
+        budget: &Budget,
+        mut emit: impl FnMut(Outcome),
+    ) -> Result<Option<NodeId>> {
+        if self.view(input.view)?.stamp() != input.base {
+            return Err(Failure::Stale.into());
+        }
+        let mut group = self.begin(input.view, input.source, None)?;
+        for step in recording.steps() {
+            emit(group.append(input.millis, step.call(), budget)?);
+        }
+        Ok(group.finish())
+    }
     /// Own a non-nestable series of commands. Closing never undoes published edits.
     pub fn begin(
         &mut self,
@@ -579,13 +601,14 @@ impl<'r> Timeline<'r> {
         source: Source,
         tx: Option<TransactionId>,
     ) -> Result<Group<'_, 'r>> {
-        self.view(view)?;
+        let original = self.view(view)?.stamp();
         self.boundary();
         Ok(Group {
             owner: self,
             view,
             source,
             tx,
+            original,
             node: None,
             failed: false,
         })
@@ -607,6 +630,7 @@ pub struct Group<'a, 'r> {
     view: ViewId,
     source: Source,
     tx: Option<TransactionId>,
+    original: Stamp,
     node: Option<NodeId>,
     failed: bool,
 }
@@ -617,6 +641,10 @@ impl Group<'_, '_> {
             return Err(Fault::Group);
         }
         let base = self.owner.view(self.view)?.stamp();
+        if base != self.original && matches!(call.arg, Arg::At(_) | Arg::Id(_) | Arg::Position(_)) {
+            self.failed = true;
+            return Err(Failure::Stale.into());
+        }
         let result = self.owner.command(
             Input {
                 view: self.view,
