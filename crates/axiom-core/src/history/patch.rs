@@ -1,12 +1,14 @@
 use super::{Fault, Result};
 use crate::{Byte, ChangeSet, Edit, MAX_BYTES, Snapshot, TextBuffer};
 
+#[derive(Clone)]
 pub(super) struct Patch {
     pub old: usize,
     pub new: usize,
     pub removed: String,
     pub inserted: String,
 }
+#[derive(Clone)]
 pub(super) struct Batch(pub Vec<Patch>);
 fn copy(slice: crate::TextSlice<'_>) -> String {
     let mut text = String::with_capacity(slice.len_bytes());

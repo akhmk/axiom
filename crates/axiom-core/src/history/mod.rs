@@ -12,6 +12,7 @@ use crate::{
 };
 use patch::Batch;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// History failures exclude document contents and paths.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,6 +151,7 @@ pub struct Info {
     /// Number of effective batches.
     pub steps: usize,
 }
+#[derive(Clone)]
 struct Entry {
     parent: NodeId,
     meta: Info,
@@ -159,8 +161,7 @@ struct Entry {
 }
 impl Entry {
     fn cost(&self) -> usize {
-        size_of::<Vertex>()
-            + 128
+        ENTRY_CHARGE
             + (self.before.cursors().len() + self.after.cursors().len()) * size_of::<Cursor>()
             + self.batches.capacity() * size_of::<Batch>()
             + self.batches.iter().map(Batch::cost).sum::<usize>()
@@ -171,9 +172,10 @@ impl Entry {
             && time - self.meta.first <= limits.span_ms
     }
 }
+const ENTRY_CHARGE: usize = size_of::<Vertex>() + size_of::<Entry>() + 2 * size_of::<usize>() + 128;
 #[derive(Default)]
 struct Vertex {
-    body: Option<Entry>,
+    body: Option<Arc<Entry>>,
     children: BTreeSet<NodeId>,
     selected: Option<NodeId>,
 }
@@ -302,7 +304,7 @@ impl<'r> Timeline<'r> {
         self.nodes.get(&id).ok_or(Fault::Unknown)
     }
     fn entry(&self, id: NodeId) -> Result<&Entry> {
-        self.vertex(id)?.body.as_ref().ok_or(Fault::NoUndo)
+        self.vertex(id)?.body.as_deref().ok_or(Fault::NoUndo)
     }
     /// Parent of a retained group.
     pub fn parent(&self, id: NodeId) -> Result<Option<NodeId>> {
@@ -523,11 +525,23 @@ impl<'r> Timeline<'r> {
             }
             // Account only for the increment. A full rescan and a fresh vector
             // per key make continuous typing quadratic in the group length.
+            // Only the current typing group can change while a storage reader
+            // retains it. Recalculate capacities if cloning shrinks a vector.
+            let shared = self
+                .vertex(active)?
+                .body
+                .as_ref()
+                .is_some_and(|v| Arc::strong_count(v) > 1);
+            let duplicate = shared.then(|| e.clone());
+            let initial = duplicate
+                .as_ref()
+                .map_or(self.used, |copy| self.used - e.cost() + copy.cost());
+            let e = duplicate.as_ref().unwrap_or(e);
             let cap = e.batches.capacity();
             let grow = (cap == e.batches.len())
                 .then(|| Vec::with_capacity((cap * 2).min(self.limits.steps)));
             let extra = grow.as_ref().map_or(0, |v| v.capacity() - cap);
-            let used = self.used - size_of_val(e.after.cursors())
+            let used = initial - size_of_val(e.after.cursors())
                 + size_of_val(after.cursors())
                 + extra * size_of::<Batch>()
                 + step.cost();
@@ -539,6 +553,10 @@ impl<'r> Timeline<'r> {
                 .get_mut(&active)
                 .and_then(|v| v.body.as_mut())
                 .ok_or(Fault::Corrupt)?;
+            if let Some(copy) = duplicate {
+                *e = Arc::new(copy)
+            }
+            let e = Arc::get_mut(e).ok_or(Fault::Corrupt)?;
             if let Some(mut larger) = grow {
                 larger.append(&mut e.batches);
                 e.batches = larger;
@@ -578,7 +596,7 @@ impl<'r> Timeline<'r> {
             self.nodes.insert(
                 id,
                 Vertex {
-                    body: Some(e),
+                    body: Some(Arc::new(e)),
                     ..Default::default()
                 },
             );

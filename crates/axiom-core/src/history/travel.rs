@@ -129,7 +129,7 @@ impl Timeline<'_> {
         self.used = self
             .nodes
             .values()
-            .filter_map(|v| v.body.as_ref())
+            .filter_map(|v| v.body.as_deref())
             .map(Entry::cost)
             .sum();
         self.boundary()

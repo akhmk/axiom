@@ -97,7 +97,7 @@ fn schedule(r: &Registry, ops: &[bool]) -> Result<Vec<u8>> {
         w.execute(id, i, call, &Budget::default())?;
         assert_eq!(w.get(id)?.t.snapshot().len_bytes(), expected * 3);
     }
-    let data = serialize(&w, PRIV, 20, false)?;
+    let data = serialize(&Capture::new(&w, PRIV)?, 20, false)?;
     let (out, issues) = restore(&data, r, 9, PRIV, |_| false)?;
     assert!(issues.is_empty() && out.get(id)?.dirty() && out.active == Some(id));
     assert!(out.get(id)?.t.snapshot().same_text(w.get(id)?.t.snapshot()));
