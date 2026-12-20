@@ -41,6 +41,8 @@ fn edit(host: &mut Host<'_, '_>, id: DocumentId, ms: u64, arg: Arg<'_>, name: &s
 }
 #[test]
 fn editor_to_disk_to_recovered_session() -> Test<()> {
+    #[cfg(unix)]
+    let _no_launch = CHILD_LAUNCH.read().map_err(|_| Error::Config)?;
     let root = Dir::new()?;
     let private = Dir::new()?;
     let file = root.0.join("editor.rs");
