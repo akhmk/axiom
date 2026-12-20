@@ -1,9 +1,18 @@
 # AXIOM • handoff, 2026-12-20
 
 
-**Phase 09 local storage implementation submitted for stacked review. Phase 10 has not started.**
+**Phase 10 headless runtime implemented for stacked review. No Phase 11 work started.**
 
-## Phase 09 handoff
+## Phase 10 handoff
+
+- The owner authorized Phase 10. Fetched origin, checked the reviewed Phase 01–04 ancestry in main f49e131, and verified the Phase 05–09 stack and [five hosted checks on 9ea6519](https://github.com/akhmk/axiom/actions/runs/50594696837). Main lacks the current editor libraries. Based `feature/phase-10-async-runtime` on [PR #9](https://github.com/akhmk/axiom/pull/9). No integration or history rewrite.
+- 1beb5d2 shares immutable history records and captures session inputs. 532df66 adds worker domains, quotas, deadlines, progress, foreground delivery, command and storage integration, tests and pressure handling. 28a03d1 adds release benchmarks and native CI smoke. See [ADR 020](docs/adr/020.md) and [runtime contract, cross-phase audit and measurements](docs/engineering/RUNTIME.md). No dependency, lockfile, file format or CLI change.
+- Local Windows x64 passed formatting, locked offline workspace checks across features, strict all-target Clippy in default and all-feature modes, docs, release builds, dependency tree, CLI help/version, three-process validation and self-comparison. Six component smoke runs passed. Actionlint and cargo deny passed for advisories, bans, licenses and sources.
+- Rust 1.100.1 and 1.85.0 each passed 99 tests with `cargo test --workspace --locked --offline` and 100 with `--all-features`, including two documentation tests. After local compilation ended, the clean release runner completed 100,000 synthetic jobs in 0.448 s. Preserve the earlier slower run and the open contention risks.
+- Separate optimized tests passed Unicode conformance, large payload and cursor admission, buffer and cursor campaigns, 10,000 generated session mutations and 10,000 mixed-owner tasks. The seeded scheduler suite exposed a race after a reply was consumed but before sender disconnect. Preserved the case, fixed receiver state and reran. The integrated disposable-file test covers edits during save and checkpoint, rejected stale work, recovery, restored undo and worker cleanup. Timing runs included 100,000 tasks. No exhaustive interleaving proof.
+- Drive host ticks and inspect every receipt. Cooperative cancellation cannot preempt native calls. Capture and parent checks may still stall. Measure before attaching a real event loop. Keep Phase 09 storage, privacy and crash limits. Verify hosted checks on the submitted commit. Review #5 through #9 and this change in sequence and retarget after parent integration. No automatic merge. Phase 11 requires separate authorization. E3 and actual graphical measurements remain open.
+
+## Historical Phase 09 handoff
 
 - Main f49e131 contains the Phase 01–04 ancestry. Preserve the unmerged #5–#8 stack. The owner authorized continued work. [History follow-up 202cdfe](https://github.com/akhmk/axiom/actions/runs/50592403438) passed all four jobs. [PR #9](https://github.com/akhmk/axiom/pull/9) uses feature/phase-09-workspace-filesystem on feature/phase-08-history-engine. No automatic integration.
 - 4b3aed1 registers host commands and shares checked view serialization. 632cd6c implements native file lifecycle, recovery, traversal and tests. 19b9636 adds measurement and CI, 899716f tightens restore permissions and times save stages. c12e85c isolates the Unix socket after the initial macOS filename and Linux address-in-use fixture failures. Check current hosted results on the exact PR head.

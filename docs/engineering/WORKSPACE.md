@@ -4,6 +4,8 @@
 
 ## Host contract
 
+Use the [Phase 10 host](RUNTIME.md) to run checked loads, current-path saves, reconciliation and encrypted session writes in bounded worker domains. The following direct APIs remain synchronous.
+
 `Registry::with_workspace` adds host-only document, root and filesystem actions. Host code owns a Workspace, an independent nonzero domain ID and local policy. Supply the authenticated source and effective grants, never a deserialized Grant. The host supplies typed paths and approved replacements separately from Phase 07 commands. Agents and extensions have no filesystem entry point. A session can check availability and prepare a stamped request but cannot execute an OS action or record one for macro replay. The trusted host alone can call these Rust APIs. They are not a sandbox for untrusted in-process code.
 
 - [Workspace](../../crates/axiom-workspace/src/documents.rs) owns up to 1,024 documents in opening order and one active ID. Each document has one Timeline, up to 64 views, a random logical DocumentId and history incarnation, a separate live BufferId, encoding and independent saved, observed and protected state. Lookups by path or observed object scan the bounded registry. Duplicate opens reuse a writer within the workspace. Coordinate across separate workspaces as independent writers. Never infer user authority from an alias.

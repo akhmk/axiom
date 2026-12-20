@@ -4,6 +4,7 @@ Likelihood and impact H/M/L are ordinal estimates before mitigations, not measur
 
 |Risk|Likelihood / impact|Lead and dependency|Mitigation|Verification or stop signal|
 |---|---|---|---|---|
+|Unresponsive worker or late durable completion|M/H|Host, M2f, ADR 020|Reserve capacity, limit scopes, validate stamped replies and drain the ordered writer.|Block unattended use on ambiguous effects, abandoned receipts or failure to preserve recovery. Measure long OS waits and capture spikes.|
 |Local replacement and recovery|M/H|Storage, host policy and ADR 019|Restrict to approved local paths and private keyed slots. Revalidate before effects. Expose uncertainty.|Stop unattended writes on unverifiable ACLs, hostile paths, replacement mismatch or lost leases. Repeat native crash schedules.|
 |Whole-image pressure|H/H|Storage and future scheduling|Admission caps, early checkpoints and explicit quota errors|Measure write amplification, memory peaks and missed 5 s targets on a dedicated volume before UI use.|
 |★ Scope expansion|H/H|Product M1, PRD|One Rust workflow, explicit deferrals, change budget|Stop additions that cannot name a displaced item and gate|

@@ -13,7 +13,7 @@ Phase 04 [measurement infrastructure](../engineering/BENCHMARKING.md) exercises 
 |04|M3|Interaction 06,07|Assistive adapters|Consent accessible in trusted UI|Viewport and text queries|Phase 07 tests normalized inputs. Native keyboard, pointer and NVDA/VoiceOver/Orca tasks at 200% remain open|
 |05|M3–4|Host 01,05,08|Local tools and E4|Deny remote dependency|Startup, input and energy|Offline full journey plus benchmark protocol|
 |06|M3+|Broker 13,15|Trust states|Zero implicit execution or source export|Policy check latency|Restricted fixture, no helpers, downloads or markers|
-|07|M3+|Supervisor 05,13|Bounded sessions|Invalidate failed grants|Backoff and responsiveness|100 service kills, no lost input or stale display|
+|07|M2f, M3+|Supervisor 05,13,20|Bounded sessions|Invalidate failed grants|Backoff and responsiveness|[Runtime tests](../engineering/RUNTIME.md) cover cancellation, saturation, worker failure and late replies. Service kills and display validation remain open.|
 |10|M4|Workspace 05,09,14|Root identity, overlay|Ignore exclusions and protect path scope|250 ms cancellation, large-file targets|Compare search oracle, label 1 GiB mode, preview until M6|
 |11|M4|Language 04,08|Grammar and server|Approved launch only|Parse and LSP budgets|20 cases per language feature, restart and fresh parse comparison|
 |12|M4|Task/PTY 05,13|E4 and native PTY|Explicit execution and clipboard rights|Bounded scrollback|Run/cancel ten jobs per OS, no supervised survivors|

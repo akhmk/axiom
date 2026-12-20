@@ -1,5 +1,9 @@
 # Running the Phase 04 tools
 
+## Phase 10 runtime
+
+Build an isolated release target with `cargo build --release --locked --offline -p axiom-bench --features buffer`. Run `axiom-bench runtime` for 100, 1,000 and 10,000 jobs. Use `runtime smoke` for CI and `runtime stress` for 100,000. Preserve the AXIOM-RUNTIME 1 stream and require a final passed status. Keep failed runs. The 600 s deadline is checked between batches and samples. Individual waits have a 15 s guard. See [sampling, environment and interpretation](RUNTIME.md).
+
 ## Phase 08 document history
 
 Build using the same optional buffer feature below. Run `axiom-bench history` for 100/1,000/10,000/100,000 independent one-byte groups on 10 KiB/100 KiB/1 MiB/10 MiB ASCII documents. Save the full AXIOM-HISTORY 1 stream and require a final passed status. The deadline is 600 seconds checked between samples and population steps. `smoke` limits scale to 100 groups. `stress` separately tests 100 groups on 100 MiB. `million` opts into one million groups on 10 KiB with elevated limits and potentially high resident memory. The million mode omits long jumps, full restore and disk writes. No network or user file inputs.
