@@ -6,6 +6,8 @@ mod command;
 #[cfg(feature = "buffer")]
 mod cursor;
 mod fixture;
+#[cfg(feature = "buffer")]
+mod history;
 mod measure;
 mod platform;
 mod result;
@@ -30,7 +32,7 @@ fn run(args: &[String]) -> io::Result<()> {
             println!("{HELP}");
             #[cfg(feature = "buffer")]
             println!(
-                "axiom-bench buffer [stress|memory|smoke]\naxiom-bench cursor [smoke|stress]\naxiom-bench command [smoke|stress]"
+                "axiom-bench buffer [stress|memory|smoke]\naxiom-bench cursor [smoke|stress]\naxiom-bench command [smoke|stress]\naxiom-bench history [smoke|stress|million]"
             );
         }
         #[cfg(feature = "buffer")]
@@ -45,6 +47,10 @@ fn run(args: &[String]) -> io::Result<()> {
         ["command"] => command::run("standard")?,
         #[cfg(feature = "buffer")]
         ["command", mode @ ("stress" | "smoke")] => command::run(mode)?,
+        #[cfg(feature = "buffer")]
+        ["history"] => history::run("standard")?,
+        #[cfg(feature = "buffer")]
+        ["history", mode @ ("stress" | "smoke" | "million")] => history::run(mode)?,
         ["run", out, n] | ["run", out, n, "controlled"] => {
             let n: usize = n.parse().map_err(|_| invalid())?;
             if !(1..=1000).contains(&n) {
