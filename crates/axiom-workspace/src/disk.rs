@@ -314,13 +314,17 @@ pub(crate) fn single(f: &File) -> Result<()> {
     }
     Ok(())
 }
-fn read(f: &File, mut collect: Option<&mut Vec<u8>>) -> Result<Revision> {
+fn read(f: &File, collect: Option<&mut Vec<u8>>) -> Result<Revision> {
+    read_limit(f, collect, RAW)
+}
+fn read_limit(f: &File, mut collect: Option<&mut Vec<u8>>, limit: u64) -> Result<Revision> {
+    let limit = limit.min(RAW);
     let m = f.metadata()?;
     let (id, links, mode) = info(f)?;
-    if m.len() > RAW {
+    if m.len() > limit {
         return Err(Error::Limit);
     }
-    let mut reader = f.take(RAW + 1);
+    let mut reader = f.take(limit + 1);
     let mut hash = Sha256::new();
     let mut buf = [0; 32768];
     let mut size = 0;
@@ -333,7 +337,7 @@ fn read(f: &File, mut collect: Option<&mut Vec<u8>>) -> Result<Revision> {
             break;
         }
         size += n as u64;
-        if size > RAW {
+        if size > limit {
             return Err(Error::Limit);
         }
         hash.update(&buf[..n]);
@@ -365,8 +369,15 @@ pub fn revision(p: &Path) -> Result<Revision> {
     Ok(r)
 }
 pub(crate) fn load(p: &Path, enc: Option<Encoding>) -> Result<(TextBuffer, Encoding, Revision)> {
+    load_limit(p, enc, RAW)
+}
+pub(crate) fn load_limit(
+    p: &Path,
+    enc: Option<Encoding>,
+    limit: u64,
+) -> Result<(TextBuffer, Encoding, Revision)> {
     let mut v = Vec::new();
-    let r = read(&open(p)?, Some(&mut v))?;
+    let r = read_limit(&open(p)?, Some(&mut v), limit)?;
     let (b, e) = decode(&v, enc)?;
     drop(v);
     if revision(p)? != r {

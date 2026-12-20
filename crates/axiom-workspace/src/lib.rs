@@ -1,6 +1,7 @@
 //! Local host adapter for AXIOM. See docs/engineering/WORKSPACE.md.
 mod disk;
 mod documents;
+pub mod runtime;
 mod tree;
 mod vault;
 use axiom_core::{Snapshot, TextBuffer, history::Fault};
