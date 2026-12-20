@@ -1,5 +1,7 @@
 # Cargo boundaries and dependency direction
 
+[ADR 019](../adr/019.md) introduces axiom-workspace → axiom-core at M2e. The optional benchmark buffer feature consumes both libraries. OS effects, encryption and native dependencies stay outside core. CLI integration is deferred. Earlier milestones below describe the prior graph.
+
 Phase 05 adds [axiom-core](../../crates/axiom-core/Cargo.toml) for text only. The optional benchmark buffer feature consumes it. Core has no dependency on app or benchmarks. The application still has no dependencies.
 
 Phase 02 defined the dependency boundaries. The approved [Phase 03 exception](../adr/017.md) creates the virtual workspace and its single axiom-app CLI-only package before M2. There is no editor core, platform dependency, or placeholder crate in the dependency-free Phase 03 graph.

@@ -1,7 +1,17 @@
 # AXIOM • handoff, 2026-12-20
 
 
-**Phase 08 document history implemented for stacked review. File lifecycle and native recovery guarantees remain gated.**
+**Phase 09 local storage implementation submitted for stacked review. Phase 10 has not started.**
+
+## Phase 09 handoff
+
+- Main f49e131 contains the Phase 01–04 ancestry. Preserve the unmerged #5–#8 stack. The owner authorized continued work. [History follow-up 202cdfe](https://github.com/akhmk/axiom/actions/runs/50592403438) passed all four jobs. [PR #9](https://github.com/akhmk/axiom/pull/9) uses feature/phase-09-workspace-filesystem on feature/phase-08-history-engine. No automatic integration.
+- 4b3aed1 registers host commands and shares checked view serialization. 632cd6c implements native file lifecycle, recovery, traversal and tests. 19b9636 adds measurement and CI, 899716f tightens restore permissions and times save stages. c12e85c isolates the Unix socket after the initial macOS filename and Linux address-in-use fixture failures. Check current hosted results on the exact PR head.
+- Read [ADR 019](docs/adr/019.md) and [contracts, failure behavior, measurements and commands](docs/engineering/WORKSPACE.md). E2 on disposable Windows NTFS used 12 process exits with two observations each. The library suite adds child exit after encrypted intent and staged output, two-slot damage, lease, authorization and fault tests. No hardware interruption test.
+- Passed locally on Windows x64 with Rust 1.100.1 using cargo fmt --all -- --check, cargo check --workspace --locked, strict all-target Clippy in both configurations, locked workspace tests (86 default, 87 all features), locked workspace release build, cargo deny and actionlint. Six separate release opt-ins passed including 10,000 generated session mutations, buffer and cursor campaigns and Unicode conformance. Earlier Rust 1.85.0 all-feature tests passed locally before the final guard additions. Use CI for exact-head Linux floor and sanitizer evidence.
+- All four workspace benchmark modes ran. One invalid invocation after a simultaneous featureless build was rerun with an isolated executable. Warm NTFS results are exploratory. Recheck the 100 MiB save tail and whole-image peak before interactive deployment. No cold-cache or application budget claim.
+- Open limits include host key provisioning and ACL approval, a scoped dependency license review, adversarial path races, extended metadata, specialized network volumes and physical durability. Polling can miss same-metadata edits. Explicitly reconcile. Timer calls and protected directories are host responsibilities. No guaranteed maximum recovery interval.
+- Next authorized work is review and verification of the stack. Resolve policy and platform limits before unattended deployment. Only after explicit Phase 10 authorization, start with ordered storage work and cancellation tests for late completions and missed checkpoints.
 
 ## Phase 08 handoff
 

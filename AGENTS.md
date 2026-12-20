@@ -2,7 +2,7 @@
 
 ## Before work
 
-- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 08 ends with document history. No Phase 09 work without explicit authorization.
+- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 09 ends with local workspace and recovery. No Phase 10 work without explicit authorization.
 - Check the Phase 01 dependency and reviewed Phase 02 history against origin before branching. Keep stacked changes focused. Do not merge automatically.
 - Inspect Git status, diff, branch, upstream and relevant files. Preserve existing user changes, untracked files, settings and [license](LICENSE). Never reset, clean, overwrite unrelated work, rewrite published history or force-push. Stage explicit paths and review the staged diff. Confirm the intended repository before publishing. No secrets, personal paths or private data in commits.
 - Work on one testable milestone. State the invariant, failing scenario and acceptance test before implementation. Avoid opportunistic dependencies, broad rewrites and unrelated formatting.
@@ -34,6 +34,8 @@ Read the [command contract](docs/engineering/COMMANDS.md) before changing dispat
 Read the [history contract](docs/engineering/HISTORY.md) before changing publication or retention. Use one Timeline per live buffer. Test branching, CRLF seam inverses, monotonic versions, grants, all affected panes and the flat model. Keep maintenance and storage private to the host. Preserve damaged slots and require explicit protected storage. Checkpoint writes are separate from editing and file save.
 
 ## Verification and handoff
+
+Read the [local storage contract](docs/engineering/WORKSPACE.md) before changing effects. Keep OS calls in axiom-workspace. Never grant filesystem access via a session, configuration file or recovered state. Bind authority to approved paths, check physical identities, preserve unknown stages and validate content again before replacing files. Do not weaken sync to improve latency. Acknowledge only the captured generation. Checkpoint intent explicitly when protection is required. Keep keys and decrypted records out of logs. Test stale grants, concurrent edits, external writers, damaged slots and all native lanes using disposable fixtures. Use a separate benchmark target to avoid replacing a running tool.
 
 - Use the pinned toolchain and lockfile. Follow the [build and CI gates](docs/engineering/CI_STRATEGY.md), including the Rust floor, CLI smoke, dependency direction and supply-chain review. Validate normal use without network after provisioning. Never commit machine-specific tools, targets or test artifacts.
 

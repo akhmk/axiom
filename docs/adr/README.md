@@ -22,3 +22,4 @@ Recorded 2026-12-19. Accepted means a design invariant selected for this proposa
 |[016](016.md)|Remote placement|Deferred|
 |[017](017.md)|CLI-only engineering milestone before M2|Accepted for Phase 03 scope only|
 |[018](018.md)|Document history and protected checkpoints|Phase 08 implementation for review|
+|[019](019.md)|Local storage adapter and crash recovery|Phase 09 implementation for review|

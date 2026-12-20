@@ -1,6 +1,6 @@
 # CI strategy
 
-`ci.yml` checks pushes to `main` and pull requests targeting `main` or the Phase 05, 06 and 07 branches for stacked reviews. It runs independent native GitHub runners for Windows x64 MSVC (`windows-2025`), Linux x64 GNU (`ubuntu-24.04`), and macOS arm64 (`macos-15`). It verifies the host triple, reviewed direct dependency graph and smoke workloads for the buffer, cursors, commands and history. The Linux lane also tests the Rust 1.85.0 floor in both feature configurations. Passing results refer only to the exact revision and runners used.
+`ci.yml` checks pushes to `main` and pull requests targeting `main` or the Phase 05–08 branches. Native Windows x64 MSVC, Linux x64 GNU and macOS arm64 jobs verify the host triple, reviewed direct dependency graph, tests and smoke workloads through local storage. Linux also tests the Rust 1.85.0 floor in both feature configurations. A separate Linux job runs instrumented history and workspace tests with AddressSanitizer on nightly-2025-10-01. This development-only toolchain does not enter release builds. Results refer only to the exact revision and runners used.
 
 ```text
 cargo fetch --locked
