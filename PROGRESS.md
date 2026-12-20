@@ -5,6 +5,8 @@
 
 ## Phase 08 handoff
 
+- Follow-up checked [four hosted jobs](https://github.com/akhmk/axiom/actions/runs/50590695236) on f4051f0. Added timer-driven checkpoint and confirmed closed-pair expiry tests. Two exploratory reruns of the archived release binary (93e4a12 dirty) showed 1.22/1.47 s root jumps and 150/106 ms sync at 100,000 groups, one observation each. Background load uncontrolled. Keep the baseline open. No physical power test or sanitizer claim.
+
 - The owner authorized Phase 08 while [PR #7](https://github.com/akhmk/axiom/pull/7) was open. Verified [hosted checks on b538eee](https://github.com/akhmk/axiom/actions/runs/50587180723) and its buffer and cursor ancestry. Main f49e131 lacks the prerequisites. Based `feature/phase-08-history-engine` on the command branch without merging.
 - 20b97f3 added the document owner, reversible groups, branch travel, view restoration and protected two-slot format. 9168acf bounded grouped capture work and added command, differential, fault, native file and probe coverage. 93e4a12 added history benchmarks and CI smoke. See [ADR 018](docs/adr/018.md) and [contract, measurements and reproduction](docs/engineering/HISTORY.md). No new workspace dependencies.
 - Local Windows x64 passed `cargo fmt --all -- --check`, locked offline workspace check (default, no default and all features), strict Clippy on all targets (default and all features), release builds, docs, dependency tree inspection, CLI help/version, three-launch validation and self-comparison. All four component smoke runs passed. Actionlint and cargo deny passed including advisories, bans, licenses and sources.

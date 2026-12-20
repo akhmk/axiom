@@ -17,6 +17,43 @@ const KEY: Key = Key {
     history: 3,
 };
 const V: ViewId = ViewId(1);
+#[test]
+fn continuous_input_retry_and_acknowledged_expiry() -> Result<()> {
+    use std::time::Duration;
+    let r = Registry::with_history()?;
+    let mut t = setup(&r, "original", KEY)?;
+    let mut s = Store::open(&mut t, [Mem::default(), Mem::default()], OK, sync)?;
+    let mut timer = Schedule::default();
+    let limits = Thresholds::default();
+    for ms in [90, 3000, 5089] {
+        add(&mut t, "a")?;
+        timer.changed(ms, 1);
+        assert!(!timer.due(ms, limits, false));
+    }
+    assert_eq!(
+        timer.tick(5090, limits, false, || Err::<(), _>(Fault::Disabled)),
+        Err(Fault::Disabled)
+    );
+    assert!(
+        timer
+            .tick(5091, limits, false, || s.commit(&t, OK))?
+            .is_some()
+    );
+    assert!(!timer.due(99999, limits, true));
+    timer.changed(9000, 1 << 20);
+    assert!(
+        timer
+            .tick(9000, limits, false, || s.commit(&t, OK))?
+            .is_some()
+    );
+    drop(t);
+    let day = Duration::from_secs(86400);
+    assert!(!s.expire_closed(day, day, false)?);
+    assert!(!s.expire_closed(Duration::ZERO, day, true)?);
+    assert!(s.expire_closed(day, day, true)?);
+    assert!(s.disable().iter().all(|slot| slot.get_ref().is_empty()));
+    Ok(())
+}
 const OK: Policy = Policy {
     enabled: true,
     workspace: true,

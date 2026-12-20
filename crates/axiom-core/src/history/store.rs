@@ -4,6 +4,68 @@ use super::{Fault, Key, Result, Timeline, codec};
 use crate::BufferId;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
+/// One ordered checkpoint lane. Tick from a host timer even during continuous typing.
+/// After a failed barrier retain this schedule and reconcile the store before retrying.
+#[derive(Default)]
+pub struct Schedule {
+    first_ms: Option<u64>,
+    changes: u64,
+    bytes: u64,
+}
+/// Thresholds count from the first outstanding change, never from the last key.
+#[derive(Clone, Copy)]
+pub struct Thresholds {
+    /// Maximum target delay under healthy storage.
+    pub delay_ms: u64,
+    /// Number of changes before early checkpoint.
+    pub changes: u64,
+    /// Cumulative touched bytes before early checkpoint.
+    pub bytes: u64,
+}
+impl Default for Thresholds {
+    fn default() -> Self {
+        Self {
+            delay_ms: 5000,
+            changes: 128,
+            bytes: 1 << 20,
+        }
+    }
+}
+impl Schedule {
+    /// Account for a committed change on a monotonic session clock.
+    pub fn changed(&mut self, now_ms: u64, bytes: u64) {
+        self.first_ms.get_or_insert(now_ms);
+        self.changes = self.changes.saturating_add(1);
+        self.bytes = self.bytes.saturating_add(bytes);
+    }
+    /// An explicit lifecycle barrier or clock regression forces pending work due.
+    pub fn due(&self, now_ms: u64, limits: Thresholds, force: bool) -> bool {
+        self.first_ms.is_some_and(|start| {
+            force
+                || now_ms
+                    .checked_sub(start)
+                    .is_none_or(|d| d >= limits.delay_ms)
+                || self.changes >= limits.changes
+                || self.bytes >= limits.bytes
+        })
+    }
+    /// Run a synchronous ordered barrier if due. No acknowledgement on failure.
+    pub fn tick<T, E>(
+        &mut self,
+        now_ms: u64,
+        limits: Thresholds,
+        force: bool,
+        barrier: impl FnOnce() -> std::result::Result<T, E>,
+    ) -> std::result::Result<Option<T>, E> {
+        if !self.due(now_ms, limits, force) {
+            return Ok(None);
+        }
+        let value = barrier()?;
+        *self = Self::default();
+        Ok(Some(value))
+    }
+}
+
 /// Effective intersection of policies supplied by the trusted host.
 #[derive(Default, Clone, Copy)]
 pub struct Policy {
@@ -167,6 +229,28 @@ impl<S: Read + Write + Seek> Store<S> {
     /// Stop future commits and return the host's streams unmodified.
     pub fn disable(self) -> [S; 2] {
         self.slots
+    }
+    /// Retire an acknowledged, closed history pair using trusted wall-clock age.
+    /// Never apply to a live document, recovery copy, damaged or uncertain pair.
+    pub fn expire_closed(
+        &mut self,
+        age: std::time::Duration,
+        retention: std::time::Duration,
+        acknowledged: bool,
+    ) -> Result<bool> {
+        if !acknowledged || age < retention {
+            return Ok(false);
+        }
+        if self.poisoned || self.recovery != Recovery::Restored {
+            return Err(Fault::Conflict);
+        }
+        self.poisoned = true;
+        for i in [1 - self.active, self.active] {
+            (self.barrier)(&mut self.slots[i], 0)?;
+            self.sizes[i] = 0;
+        }
+        self.recovery = Recovery::Empty;
+        Ok(true)
     }
     /// Explicit, irreversible logical deletion by the exclusive host. A failure
     /// may leave one slot intact. Does not modify the current document.
