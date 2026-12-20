@@ -13,6 +13,8 @@ mod platform;
 mod result;
 mod stats;
 mod supervise;
+#[cfg(feature = "buffer")]
+mod workspace;
 use result::Run;
 use std::{
     env,
@@ -32,7 +34,7 @@ fn run(args: &[String]) -> io::Result<()> {
             println!("{HELP}");
             #[cfg(feature = "buffer")]
             println!(
-                "axiom-bench buffer [stress|memory|smoke]\naxiom-bench cursor [smoke|stress]\naxiom-bench command [smoke|stress]\naxiom-bench history [smoke|stress|million]"
+                "axiom-bench buffer [stress|memory|smoke]\naxiom-bench cursor [smoke|stress]\naxiom-bench command [smoke|stress]\naxiom-bench history [smoke|stress|million]\naxiom-bench workspace [smoke|stress|trees]"
             );
         }
         #[cfg(feature = "buffer")]
@@ -49,6 +51,10 @@ fn run(args: &[String]) -> io::Result<()> {
         ["command", mode @ ("stress" | "smoke")] => command::run(mode)?,
         #[cfg(feature = "buffer")]
         ["history"] => history::run("standard")?,
+        #[cfg(feature = "buffer")]
+        ["workspace"] => workspace::run("standard")?,
+        #[cfg(feature = "buffer")]
+        ["workspace", mode @ ("stress" | "smoke" | "trees")] => workspace::run(mode)?,
         #[cfg(feature = "buffer")]
         ["history", mode @ ("stress" | "smoke" | "million")] => history::run(mode)?,
         ["run", out, n] | ["run", out, n, "controlled"] => {
