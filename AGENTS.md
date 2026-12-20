@@ -39,6 +39,8 @@ Read the [renderer contract](docs/engineering/RENDERING.md) before changing pres
 
 Keep the macOS mixed CJK/RTL regression and seeded geometry suite on each native runner. Reject invalid shaping metrics before building hit maps. A failed presentation invalidates the frame. Exercise device notification, resize acknowledgement and exact save on a disposable fixture. Label Xvfb and headless Weston software results separately from physical GPU or monitor evidence.
 
+For renderer performance changes use the [paired startup protocol](docs/engineering/RENDERING.md#startup-and-memory-review). Compare first present return across overlapping work. Keep the Windows loader separate from document authority, respect explicit backend choices and test fallback. Rebuild all UVs on atlas growth. Count retired resources separately from active capacities.
+
 ## Verification and handoff
 
 Read the [local storage contract](docs/engineering/WORKSPACE.md) before changing effects. Keep OS calls in axiom-workspace. Never grant filesystem access via a session, configuration file or recovered state. Bind authority to approved paths, check physical identities, preserve unknown stages and validate content again before replacing files. Do not weaken sync to improve latency. Acknowledge only the captured generation. Checkpoint intent explicitly when protection is required. Keep keys and decrypted records out of logs. Test stale grants, concurrent edits, external writers, damaged slots and all native lanes using disposable fixtures. Use a separate benchmark target to avoid replacing a running tool.

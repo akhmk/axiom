@@ -5,6 +5,13 @@
 
 ## Phase 11 handoff
 
+### Laptop performance follow-up
+
+- [Paired review](docs/engineering/RENDERING.md#startup-and-memory-review) on Windows compared 946afd8 with f1c02c8. Six alternating 1 MiB pairs yielded median first present of 3.48 → 1.63 s, sampled private peak 304 → 110 MiB and working set 350 → 162 MiB. Median run p95 render was 8.90 → 9.08 ms. Uncontrolled observations. No release baseline change.
+- Windows now overlaps Vulkan discovery with startup and tries D3D12 if automatic Vulkan initialization fails. Preserve explicit selection. The first attempt exceeded the document admission limit. Charge the loader separately within the process budget. Use memory-oriented driver hints, demand-sized GPU resources and borrowed row lookups. Cached scroll allocations fell from 22 to two. No new dependencies or file formats.
+- Rust 1.100.1 locked local gates passed including both Clippy variants, 116/117 tests, docs, release, 16 desktop unit tests, seven opt-in campaigns, actionlint and dependency policy. Passed the 13-case stress matrix, two-pair script replay, hardware and software probes and unavailable-Vulkan fallback. Verify hosted checks on the exact pushed commit.
+- E3 remains open. Prioritize loader latency, pressure from new script coverage, stable idle measurements and physical platform qualification. No Phase 12 work.
+
 ### Review follow-up
 
 - [Draft #11](https://github.com/akhmk/axiom/pull/11) remains stacked on #10. Fixed macOS arm64 layout failures with bounded fallback retries. Kept the minimized CJK/Arabic case, seeded suite and strict cluster checks. The macOS runner passed both test configurations after the fix. No Metal presentation claim.
