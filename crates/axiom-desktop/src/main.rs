@@ -14,7 +14,7 @@ mod window;
 use axiom_core::command::Registry;
 use axiom_workspace::{
     Rules, Vault, Workspace,
-    runtime::{Limits, Runtime},
+    runtime::{Limits, Priority, Request, Runtime},
 };
 use editor::{Editor, LOCAL};
 use gpu::Options;
@@ -83,6 +83,23 @@ fn main() -> Result<()> {
     };
     let mut host = rt.host(&mut workspace, vault)?;
     let load = host.load(LOCAL, path, None, None)?;
+    // Only the Windows loader runs here. The window owner still chooses a
+    // compatible adapter, creates the surface and owns every device generation.
+    let mut graphics = None;
+    let bootstrap = if options.preload_vulkan() {
+        // Process-owned, no document access. File loading reserves the full
+        // workspace share. Charge driver discovery to the remaining host budget.
+        let scope = rt.open(u128::from_le_bytes(*b"axiom-gpu-loader"))?;
+        graphics = Some(scope);
+        let mut request = Request::new(scope, Priority::User);
+        request.bytes = 96 << 20;
+        Some(rt.read(request, |ctx| {
+            ctx.check()?;
+            Ok(gpu::instance(wgpu::Backends::VULKAN))
+        })?)
+    } else {
+        None
+    };
     let discovery = Instant::now();
     let layout = Layout::new().map_err(|_| "no usable fonts")?;
     eprintln!("font_discovery_us={}", discovery.elapsed().as_micros());
@@ -110,6 +127,7 @@ fn main() -> Result<()> {
     }
     let view = Viewport::new(960, 640, 1., font).map_err(|_| "font configuration")?;
     let mut app = window::App::new(editor, layout, view, options, steady, run);
+    app.bootstrap = bootstrap;
     let events = EventLoop::new()?;
     events.run_app(&mut app)?;
     let failed = app.failed || (app.run.active() && !app.run.done);
@@ -121,6 +139,9 @@ fn main() -> Result<()> {
         std::thread::sleep(Duration::from_millis(5))
     }
     drop(app);
+    if let Some(scope) = graphics {
+        rt.close(scope)?;
+    }
     if !rt.shutdown(Duration::from_secs(10))? {
         return Err("runtime did not shut down".into());
     }

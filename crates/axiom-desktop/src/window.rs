@@ -63,6 +63,8 @@ pub struct App<'a, 'r> {
     pub view: Viewport,
     pub frame: Option<Frame>,
     pub gpu: Option<Gpu>,
+    pub bootstrap: Option<axiom_workspace::runtime::Handle<wgpu::Instance>>,
+    prepared: Option<wgpu::Instance>,
     pub window: Option<Arc<Window>>,
     pub run: Run,
     pub failed: bool,
@@ -93,6 +95,8 @@ impl<'a, 'r> App<'a, 'r> {
             view,
             frame: None,
             gpu: None,
+            bootstrap: None,
+            prepared: None,
             window: None,
             run,
             failed: false,
@@ -278,7 +282,7 @@ impl<'a, 'r> App<'a, 'r> {
         let w = self.window.as_ref().ok_or(Fault::Surface)?;
         if self.gpu.is_none() {
             let t = Instant::now();
-            self.gpu = Some(Gpu::open(w.clone(), self.options)?);
+            self.gpu = Some(Gpu::open(w.clone(), self.options, self.prepared.take())?);
             eprintln!("gpu_init_us={}", t.elapsed().as_micros());
         }
         let t = Instant::now();
@@ -340,7 +344,7 @@ impl<'a, 'r> App<'a, 'r> {
     }
     fn draw(&mut self, el: &ActiveEventLoop) {
         self.schedule.pending = false;
-        if !self.schedule.ready() {
+        if self.bootstrap.is_some() || !self.schedule.ready() {
             return;
         }
         if let Err(e) = self.present() {
@@ -411,7 +415,7 @@ impl<'a, 'r> App<'a, 'r> {
                 }
             }
             WindowEvent::RedrawRequested => self.draw(el),
-            _ if self.run.active() => {}
+            _ if self.run.active() || self.bootstrap.is_some() => {}
             WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
             WindowEvent::Ime(e) => self.ime(e)?,
             WindowEvent::KeyboardInput {
@@ -520,6 +524,22 @@ impl ApplicationHandler for App<'_, '_> {
             }
             wake = Some(deadline);
         }
+        if let Some(job) = &self.bootstrap {
+            match job.poll() {
+                Ok(None) => wake = Some(now + Duration::from_millis(10)),
+                done => {
+                    self.bootstrap = None;
+                    match done {
+                        Ok(Some(report)) if report.result.is_ok() => {
+                            eprintln!("loader_us={}", report.elapsed.as_micros());
+                            self.prepared = report.result.ok();
+                        }
+                        _ => eprintln!("graphics preload unavailable, retrying on window thread"),
+                    }
+                    self.request();
+                }
+            }
+        }
         if self.editor.host.busy() {
             match self.editor.tick() {
                 Err(e) => {
@@ -547,7 +567,12 @@ impl ApplicationHandler for App<'_, '_> {
                 wake = Some(wake.map_or(t, |d| t.min(d)))
             }
         }
-        if self.focus && !self.steady && !self.run.active() && self.schedule.ready() {
+        if self.focus
+            && !self.steady
+            && !self.run.active()
+            && self.schedule.ready()
+            && self.run.has_presented()
+        {
             if now >= self.next {
                 self.next = now + BLINK;
                 self.blink = !self.blink;

@@ -15,10 +15,14 @@ use std::{
 use wgpu::*;
 use winit::window::Window;
 
-const SIDE: u32 = 2048;
+const INITIAL_SIDE: u32 = 512;
+const MAX_SIDE_PX: u32 = 2048;
 const STRIDE: usize = 36;
+const INITIAL_QUADS: usize = 1024;
 const QUADS: usize = 65536;
-pub const MANAGED: usize = SIDE as usize * SIDE as usize * 4 + STRIDE * QUADS;
+fn managed(side: u32, quads: usize) -> usize {
+    side as usize * side as usize * 4 + STRIDE * quads
+}
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Fault {
     Adapter,
@@ -28,6 +32,7 @@ pub enum Fault {
     Timeout,
     Resize,
     Budget,
+    AtlasFull,
     Layout,
 }
 #[derive(Default, Clone, Copy)]
@@ -52,17 +57,17 @@ struct Shelves {
     h: u32,
 }
 impl Shelves {
-    fn claim(&mut self, w: u32, h: u32) -> Result<[u32; 4], Fault> {
+    fn claim(&mut self, side: u32, w: u32, h: u32) -> Result<[u32; 4], Fault> {
         if w > 512 || h > 512 {
             return Err(Fault::Budget);
         }
-        if self.x + w > SIDE {
+        if self.x + w > side {
             self.x = 0;
             self.y += self.h;
             self.h = 0
         }
-        if self.y + h > SIDE {
-            return Err(Fault::Budget);
+        if self.y + h > side {
+            return Err(Fault::AtlasFull);
         }
         let rect = [self.x, self.y, w, h];
         self.x += w;
@@ -89,14 +94,14 @@ impl Atlas {
         t: &Texture,
     ) -> Result<Tile, Fault> {
         if self.tiles.len() >= 16384 {
-            return Err(Fault::Budget);
+            return Err(Fault::AtlasFull);
         }
         let Some(image) = self.swash.get_image_uncached(fonts, key) else {
             self.tiles.insert(key, Tile::default());
             return Ok(Tile::default());
         };
         let p = image.placement;
-        let [x, y, w, h] = self.shelves.claim(p.width, p.height)?;
+        let [x, y, w, h] = self.shelves.claim(t.width(), p.width, p.height)?;
         let color = image.content == SwashContent::Color;
         if w * h > 0 {
             let data = match image.content {
@@ -250,33 +255,95 @@ impl Default for Options {
         }
     }
 }
+impl Options {
+    fn staged(self) -> bool {
+        cfg!(windows)
+            && self.backends == Backends::PRIMARY
+            && self.power == PowerPreference::LowPower
+            && !self.software
+    }
+
+    pub fn preload_vulkan(self) -> bool {
+        self.staged() || (cfg!(windows) && self.backends == Backends::VULKAN)
+    }
+}
+
+pub fn instance(backends: Backends) -> Instance {
+    Instance::new(&InstanceDescriptor {
+        backends,
+        ..Default::default()
+    })
+}
+
 impl Gpu {
     /// Synthetic probe only. Exercise the same notification consumed by draw.
     pub fn simulate_loss(&self) {
         self.lost.store(true, Ordering::Release);
     }
 
-    pub fn open(window: Arc<Window>, options: Options) -> Result<Self, Fault> {
+    pub fn open(
+        window: Arc<Window>,
+        options: Options,
+        prepared: Option<Instance>,
+    ) -> Result<Self, Fault> {
+        if options.staged() {
+            let first = Options {
+                backends: Backends::VULKAN,
+                ..options
+            };
+            match Self::connect(window.clone(), first, prepared, true) {
+                Ok(gpu) => return Ok(gpu),
+                Err(e) => eprintln!("Vulkan initialization failed {e:?}, trying D3D12"),
+            }
+            return Self::connect(
+                window,
+                Options {
+                    backends: Backends::DX12,
+                    ..options
+                },
+                None,
+                false,
+            );
+        }
+        Self::connect(window, options, prepared, false)
+    }
+
+    fn connect(
+        window: Arc<Window>,
+        options: Options,
+        prepared: Option<Instance>,
+        prefer_hardware: bool,
+    ) -> Result<Self, Fault> {
         if !Instance::enabled_backend_features().intersects(options.backends) {
             return Err(Fault::Adapter);
         }
-        let instance = Instance::new(&InstanceDescriptor {
-            backends: options.backends,
-            ..Default::default()
-        });
+        let t = Instant::now();
+        let instance = prepared.unwrap_or_else(|| instance(options.backends));
         let surface = instance
             .create_surface(window)
             .map_err(|_| Fault::Surface)?;
+        let instance_us = t.elapsed().as_micros();
+        let t = Instant::now();
         let adapter = pollster::block_on(instance.request_adapter(&RequestAdapterOptions {
             power_preference: options.power,
             force_fallback_adapter: options.software,
             compatible_surface: Some(&surface),
         }))
         .map_err(|_| Fault::Adapter)?;
+        let adapter_us = t.elapsed().as_micros();
+        let t = Instant::now();
         let info = adapter.get_info();
+        if prefer_hardware && info.device_type == DeviceType::Cpu {
+            // A Vulkan software ICD must not hide a usable D3D12 adapter.
+            return Err(Fault::Adapter);
+        }
         eprintln!(
-            "adapter={} backend={:?} type={:?} managed_bytes={MANAGED}",
-            info.name, info.backend, info.device_type
+            "adapter={} backend={:?} type={:?} managed_bytes={} max_managed_bytes={}",
+            info.name,
+            info.backend,
+            info.device_type,
+            managed(INITIAL_SIDE, INITIAL_QUADS),
+            managed(MAX_SIDE_PX, QUADS)
         );
         let caps = surface.get_capabilities(&adapter);
         let mut config = surface
@@ -289,8 +356,13 @@ impl Gpu {
             .ok_or(Fault::Surface)?;
         config.present_mode = PresentMode::Fifo;
         config.desired_maximum_frame_latency = 2;
-        let (device, q) = pollster::block_on(adapter.request_device(&DeviceDescriptor::default()))
-            .map_err(|_| Fault::Device)?;
+        let (device, q) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
+            memory_hints: MemoryHints::MemoryUsage,
+            ..Default::default()
+        }))
+        .map_err(|_| Fault::Device)?;
+        let device_us = t.elapsed().as_micros();
+        let t = Instant::now();
         let lost = Arc::new(AtomicBool::new(false));
         let flag = lost.clone();
         device.set_device_lost_callback(move |_, _| flag.store(true, Ordering::Release));
@@ -335,34 +407,12 @@ impl Gpu {
         if pollster::block_on(device.pop_error_scope()).is_some() {
             return Err(Fault::Shader);
         }
-        let texture = device.create_texture(&TextureDescriptor {
-            label: None,
-            size: Extent3d {
-                width: SIDE,
-                height: SIDE,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: TextureDimension::D2,
-            format: TextureFormat::Rgba8Unorm,
-            usage: TextureUsages::COPY_DST | TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
-        let group = device.create_bind_group(&BindGroupDescriptor {
-            label: None,
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[BindGroupEntry {
-                binding: 0,
-                resource: BindingResource::TextureView(&texture.create_view(&Default::default())),
-            }],
-        });
-        let instances = device.create_buffer(&BufferDescriptor {
-            label: None,
-            size: (QUADS * STRIDE) as u64,
-            usage: BufferUsages::COPY_DST | BufferUsages::VERTEX,
-            mapped_at_creation: false,
-        });
+        eprintln!(
+            "instance_us={instance_us} adapter_us={adapter_us} device_us={device_us} pipeline_us={}",
+            t.elapsed().as_micros()
+        );
+        let (texture, group) = Self::atlas_texture(&device, &pipeline, INITIAL_SIDE);
+        let instances = Self::instance_buffer(&device, INITIAL_QUADS);
         if lost.load(Ordering::Acquire) {
             return Err(Fault::Device);
         }
@@ -384,6 +434,43 @@ impl Gpu {
             bytes: Vec::new(),
             lost,
             configured: false,
+        })
+    }
+    fn atlas_texture(
+        device: &Device,
+        pipeline: &RenderPipeline,
+        side: u32,
+    ) -> (Texture, BindGroup) {
+        let texture = device.create_texture(&TextureDescriptor {
+            label: None,
+            size: Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::COPY_DST | TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let group = device.create_bind_group(&BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[BindGroupEntry {
+                binding: 0,
+                resource: BindingResource::TextureView(&texture.create_view(&Default::default())),
+            }],
+        });
+        (texture, group)
+    }
+    fn instance_buffer(device: &Device, quads: usize) -> Buffer {
+        device.create_buffer(&BufferDescriptor {
+            label: None,
+            size: (quads * STRIDE) as u64,
+            usage: BufferUsages::COPY_DST | BufferUsages::VERTEX,
+            mapped_at_creation: false,
         })
     }
     pub fn draw(
@@ -423,17 +510,37 @@ impl Gpu {
             frame.paint(paint, &mut batch).map_err(|_| Fault::Layout)?;
             match batch.error {
                 None => break batch.metrics,
-                Some(Fault::Budget) if !retried => {
-                    retried = true;
-                    self.atlas.reset();
+                Some(Fault::AtlasFull) if !retried => {
+                    // Flush writes against the old texture before rebuilding all
+                    // UVs. A full-size atlas may evict once, then fail closed.
                     self.q.submit([]);
+                    self.atlas.reset();
+                    let side = self.texture.width();
+                    if side < MAX_SIDE_PX {
+                        eprintln!("atlas_side={}", side * 2);
+                        (self.texture, self.group) =
+                            Self::atlas_texture(&self.device, &self.pipeline, side * 2);
+                        retried = side * 2 == MAX_SIDE_PX;
+                    } else {
+                        retried = true;
+                    }
                 }
                 Some(error) => {
                     self.q.submit([]);
-                    return Err(error);
+                    return Err(if error == Fault::AtlasFull {
+                        Fault::Budget
+                    } else {
+                        error
+                    });
                 }
             }
         };
+        if self.bytes.len() as u64 > self.instances.size() {
+            // QUADS is a power of two and Batch::push enforces the cap.
+            let capacity = (metrics.instances as usize).next_power_of_two();
+            eprintln!("instance_capacity={capacity}");
+            self.instances = Self::instance_buffer(&self.device, capacity);
+        }
         metrics.prepare_us = start.elapsed().as_micros();
         let acquire = Instant::now();
         let output = self.surface.get_current_texture().map_err(|e| {
@@ -496,19 +603,53 @@ fn surface_error(e: SurfaceError) -> Fault {
 mod tests {
     use super::*;
     #[test]
+    fn only_automatic_low_power_selection_stages_backends() {
+        let mut o = Options::default();
+        assert_eq!(o.staged(), cfg!(windows));
+        o.power = PowerPreference::HighPerformance;
+        assert!(!o.staged());
+        o.power = PowerPreference::LowPower;
+        o.software = true;
+        assert!(!o.staged());
+        o.software = false;
+        for backends in [Backends::VULKAN, Backends::DX12, Backends::METAL] {
+            o.backends = backends;
+            assert!(!o.staged());
+            assert_eq!(
+                o.preload_vulkan(),
+                cfg!(windows) && backends == Backends::VULKAN
+            );
+        }
+    }
+
+    #[test]
+    fn small_shelves_reject_pressure_without_overlapping_tiles() {
+        for side in [INITIAL_SIDE, INITIAL_SIDE * 2, MAX_SIDE_PX] {
+            let mut shelves = Shelves::default();
+            for y in (0..side).step_by(32) {
+                for x in (0..side).step_by(64) {
+                    assert_eq!(shelves.claim(side, 64, 32), Ok([x, y, 64, 32]));
+                }
+            }
+            assert_eq!(shelves.claim(side, 1, 1), Err(Fault::AtlasFull));
+        }
+    }
+
+    #[test]
     fn fixed_budget_shelf_exhaustion_and_eviction() {
         let mut a = Shelves::default();
         for i in 0..16 {
             assert_eq!(
-                a.claim(512, 512),
+                a.claim(MAX_SIDE_PX, 512, 512),
                 Ok([(i % 4) * 512, (i / 4) * 512, 512, 512])
             );
         }
-        assert_eq!(a.claim(1, 1), Err(Fault::Budget));
+        assert_eq!(a.claim(MAX_SIDE_PX, 1, 1), Err(Fault::AtlasFull));
         a = Shelves::default();
-        assert_eq!(a.claim(513, 1), Err(Fault::Budget));
-        assert_eq!(a.claim(2, 1), Ok([0, 0, 2, 1]));
-        assert_eq!(MANAGED, 19_136_512);
+        assert_eq!(a.claim(INITIAL_SIDE, 513, 1), Err(Fault::Budget));
+        assert_eq!(a.claim(INITIAL_SIDE, 2, 1), Ok([0, 0, 2, 1]));
+        assert_eq!(managed(INITIAL_SIDE, INITIAL_QUADS), 1_085_440);
+        assert_eq!(managed(MAX_SIDE_PX, QUADS), 19_136_512);
     }
     #[test]
     fn surface_policy() {
