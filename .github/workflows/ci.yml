@@ -77,6 +77,27 @@ jobs:
           cargo check --workspace --no-default-features --locked --offline
           cargo check --workspace --all-features --locked --offline
       - run: cargo build --workspace --release --locked --offline
+      - name: Exercise X11 and Wayland windows with Mesa software Vulkan
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v xvfb-run || ! command -v xauth || ! command -v weston || ! compgen -G '/usr/share/vulkan/icd.d/lvp*.json' >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends xvfb xauth weston mesa-vulkan-drivers
+          fi
+          export XDG_RUNTIME_DIR
+          XDG_RUNTIME_DIR="$(mktemp -d)"
+          timeout 90s xvfb-run -a ./target/release/axiom-desktop --software --vulkan --probe
+          unset DISPLAY
+          weston --backend=headless-backend.so --socket=axiom-test --idle-time=0 --width=1280 --height=800 &
+          compositor=$!
+          trap 'kill "$compositor" 2>/dev/null || true' EXIT
+          for i in {1..100}; do
+            if test -S "$XDG_RUNTIME_DIR/axiom-test"; then break; fi
+            sleep 0.1
+          done
+          WAYLAND_DISPLAY=axiom-test timeout 90s ./target/release/axiom-desktop --software --vulkan --probe
       - run: cargo run --locked --offline --release -p axiom-bench --features buffer -- buffer smoke
       - run: cargo run --locked --offline --release -p axiom-bench --features buffer -- cursor smoke
       - run: cargo run --locked --offline --release -p axiom-bench --features buffer -- command smoke

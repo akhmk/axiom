@@ -251,6 +251,11 @@ impl Default for Options {
     }
 }
 impl Gpu {
+    /// Synthetic probe only. Exercise the same notification consumed by draw.
+    pub fn simulate_loss(&self) {
+        self.lost.store(true, Ordering::Release);
+    }
+
     pub fn open(window: Arc<Window>, options: Options) -> Result<Self, Fault> {
         if !Instance::enabled_backend_features().intersects(options.backends) {
             return Err(Fault::Adapter);

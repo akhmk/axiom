@@ -65,6 +65,7 @@ impl Drop for Fixture {
 pub struct Run {
     pub mode: Mode,
     pub done: bool,
+    pub expect_loss: bool,
     step: usize,
     samples: [Vec<u64>; 7],
     frame_counts: Vec<[usize; 6]>,
@@ -76,6 +77,10 @@ pub struct Run {
     pub scans: usize,
 }
 impl Run {
+    pub fn has_presented(&self) -> bool {
+        self.previous.is_some()
+    }
+
     pub fn active(&self) -> bool {
         self.mode != Mode::Interactive
     }
@@ -218,14 +223,38 @@ impl App<'_, '_> {
                     self.scroll(0., 85.)?
                 }
                 7 => {
-                    if let Some(w) = &self.window {
-                        let _ = w.request_inner_size(PhysicalSize::new(811, 511));
+                    let w = self.window.as_ref().ok_or("missing window")?;
+                    if let Some(size) = w.request_inner_size(PhysicalSize::new(810, 510)) {
+                        self.resize(size, w.scale_factor());
                     }
                 }
                 8 => {
-                    self.gpu = None;
+                    let w = self.window.as_ref().ok_or("missing window")?;
+                    if (self.view.width, self.view.height) != (810, 510)
+                        || w.inner_size() != PhysicalSize::new(810, 510)
+                    {
+                        // Resize may complete asynchronously. Wait for the OS
+                        // notification rather than submitting frames in a loop.
+                        return Ok(());
+                    }
+                    self.gpu.as_ref().ok_or("missing device")?.simulate_loss();
+                    self.run.expect_loss = true;
                 }
-                9 => self.key(Key::Character("s".into()), None, ctrl)?,
+                9 => {
+                    if self.run.expect_loss
+                        || !self.editor.dirty()
+                        || self.editor.state()?.1.cursors().len() != 2
+                    {
+                        return Err("device recovery lost editor state".into());
+                    }
+                    self.key(Key::Character("+".into()), None, ctrl)?
+                }
+                10 => {
+                    if self.view.font.size != 17. {
+                        return Err("zoom failed".into());
+                    }
+                    self.key(Key::Character("s".into()), None, ctrl)?
+                }
                 _ if self.editor.host.busy() => return Ok(()),
                 _ => {
                     if self.editor.dirty() {

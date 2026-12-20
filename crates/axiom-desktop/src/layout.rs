@@ -362,7 +362,7 @@ impl Layout {
                     .all(f32::is_finite)
                 });
             let Some(g) = bad else { break };
-            if attempt == 2 {
+            if attempt == 2 || self.fonts.db().faces().nth(1).is_none() {
                 return Err(Error::Shape);
             }
             self.fonts.db_mut().remove_face(g.font_id);
@@ -374,20 +374,7 @@ impl Layout {
             .iter()
             .map(|l| {
                 let baseline = ((v.height_px() + l.max_ascent - l.max_descent) * 0.5).round();
-                let row = Row::build(text, l.glyphs.clone(), baseline, l.w);
-                #[cfg(test)]
-                if row.is_err() {
-                    eprintln!(
-                        "Rejected layout: baseline={baseline}, width={}, glyphs={:?}",
-                        l.w,
-                        l.glyphs
-                            .iter()
-                            .take(6)
-                            .map(|g| (g.start, g.end, g.x, g.w))
-                            .collect::<Vec<_>>()
-                    );
-                }
-                row
+                Row::build(text, l.glyphs.clone(), baseline, l.w)
             })
             .collect()
     }

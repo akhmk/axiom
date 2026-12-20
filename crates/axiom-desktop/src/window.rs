@@ -25,14 +25,16 @@ const BLINK: Duration = Duration::from_millis(550);
 #[derive(Default)]
 struct Schedule {
     pending: bool,
-    hidden: bool,
+    occluded: bool,
+    suspended: bool,
+    invalid_size: bool,
     failures: u8,
     retry: Option<Instant>,
     paused: bool,
 }
 impl Schedule {
     fn fail(&mut self, now: Instant, e: Fault) -> bool {
-        self.failures += 1;
+        self.failures = self.failures.saturating_add(1);
         self.paused =
             self.failures >= 4 || matches!(e, Fault::Budget | Fault::Layout | Fault::Shader);
         self.retry = (!self.paused).then(|| now + Duration::from_millis(50 << self.failures));
@@ -42,7 +44,17 @@ impl Schedule {
         )
     }
     fn ready(&self) -> bool {
-        !self.hidden && !self.paused && self.retry.is_none()
+        !self.occluded
+            && !self.suspended
+            && !self.invalid_size
+            && !self.paused
+            && self.retry.is_none()
+    }
+    fn restart(&mut self) {
+        self.pending = false;
+        self.failures = 0;
+        self.paused = false;
+        self.retry = None;
     }
 }
 pub struct App<'a, 'r> {
@@ -115,10 +127,10 @@ impl<'a, 'r> App<'a, 'r> {
             w.set_title(&format!("AXIOM{dirty}  {note}"));
         }
     }
-    fn resize(&mut self, size: PhysicalSize<u32>, scale: f64) {
+    pub(crate) fn resize(&mut self, size: PhysicalSize<u32>, scale: f64) {
         self.schedule.pending = false;
-        self.schedule.hidden = size.width == 0 || size.height == 0;
-        if self.schedule.hidden {
+        self.schedule.invalid_size = true;
+        if size.width == 0 || size.height == 0 {
             return;
         }
         if !valid_size(size.width, size.height)
@@ -132,11 +144,10 @@ impl<'a, 'r> App<'a, 'r> {
                 )
                 .is_err()
         {
-            self.schedule.paused = true;
             self.status("Unsupported viewport");
             return;
         }
-        self.schedule.paused = false;
+        self.schedule.invalid_size = false;
         self.follow = false;
         self.request()
     }
@@ -152,6 +163,9 @@ impl<'a, 'r> App<'a, 'r> {
         self.request()
     }
     pub fn click(&mut self, x: f32, y: f32, add: bool) -> Result<()> {
+        if !self.schedule.ready() {
+            return Err("presentation unavailable".into());
+        }
         let s = self.editor.state()?.0;
         let at = self
             .frame
@@ -199,7 +213,7 @@ impl<'a, 'r> App<'a, 'r> {
         let id = match key.as_ref() {
             Key::Named(F5) => {
                 self.gpu = None;
-                self.schedule = Schedule::default();
+                self.schedule.restart();
                 self.request();
                 return Ok(());
             }
@@ -331,19 +345,27 @@ impl<'a, 'r> App<'a, 'r> {
         }
         if let Err(e) = self.present() {
             eprintln!("graphics failure {e:?}");
+            // A prepared frame may not have reached the surface.
+            let first = !self.run.has_presented();
+            self.frame = None;
             if self.schedule.fail(Instant::now(), e) {
                 self.gpu = None
             }
+            if self.run.expect_loss && e == Fault::Device {
+                self.run.expect_loss = false;
+                return;
+            }
             self.status("Graphics unavailable • F5 retry • Ctrl/Cmd+S save");
-            if self.run.active()
-                || !self.editor.dirty() && self.schedule.paused && self.frame.is_none()
-            {
+            if self.run.active() || !self.editor.dirty() && self.schedule.paused && first {
                 self.failed = true;
                 el.exit()
             }
             return;
         }
-        self.schedule.failures = 0;
+        if self.schedule.failures != 0 {
+            self.status("");
+            self.schedule.failures = 0;
+        }
         if self.run.active() {
             if let Err(e) = self.advance(el) {
                 eprintln!("probe failed {e}");
@@ -372,7 +394,7 @@ impl<'a, 'r> App<'a, 'r> {
                 self.request()
             }
             WindowEvent::Occluded(hidden) => {
-                self.schedule.hidden = hidden;
+                self.schedule.occluded = hidden;
                 self.schedule.pending = false;
                 if !hidden {
                     self.request()
@@ -448,6 +470,7 @@ impl<'a, 'r> App<'a, 'r> {
 }
 impl ApplicationHandler for App<'_, '_> {
     fn resumed(&mut self, el: &ActiveEventLoop) {
+        self.schedule.suspended = false;
         if self.window.is_none() {
             let attrs = Window::default_attributes()
                 .with_title("AXIOM")
@@ -473,7 +496,8 @@ impl ApplicationHandler for App<'_, '_> {
     }
     fn suspended(&mut self, _: &ActiveEventLoop) {
         self.gpu = None;
-        self.schedule.hidden = true;
+        self.schedule.suspended = true;
+        self.schedule.pending = false;
     }
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         if self.window.as_ref().is_some_and(|w| w.id() == id) {
@@ -486,6 +510,16 @@ impl ApplicationHandler for App<'_, '_> {
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         let now = Instant::now();
         let mut wake = None;
+        if self.run.active() {
+            let deadline = self.editor.start + Duration::from_secs(60);
+            if now >= deadline {
+                self.failed = true;
+                eprintln!("probe deadline expired");
+                el.exit();
+                return;
+            }
+            wake = Some(deadline);
+        }
         if self.editor.host.busy() {
             match self.editor.tick() {
                 Err(e) => {
@@ -534,6 +568,25 @@ mod tests {
         Workspace,
         runtime::{Limits, Runtime},
     };
+
+    #[test]
+    fn retry_does_not_unhide_an_unavailable_surface() {
+        let mut s = Schedule {
+            occluded: true,
+            suspended: true,
+            invalid_size: true,
+            ..Default::default()
+        };
+        s.fail(Instant::now(), Fault::Device);
+        s.restart();
+        assert!(!s.ready());
+        s.occluded = false;
+        assert!(!s.ready());
+        s.invalid_size = false;
+        assert!(!s.ready());
+        s.suspended = false;
+        assert!(s.ready());
+    }
 
     #[test]
     fn recovery_budget_and_resource_lifetime() {

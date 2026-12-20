@@ -18,7 +18,10 @@ fn native_file_round_trip() -> std::io::Result<()> {
     );
     let text = String::from_utf8_lossy(&output.stdout);
     assert!(text.ends_with("status\tpassed\n"));
-    assert!(text.lines().filter(|l| l.starts_with("frame\t")).count() >= 11);
+    assert!(text.lines().filter(|l| l.starts_with("frame\t")).count() >= 12);
+    let log = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(log.matches("graphics failure Device").count(), 1);
+    assert_eq!(log.matches("gpu_init_us=").count(), 2);
     Ok(())
 }
 #[test]
