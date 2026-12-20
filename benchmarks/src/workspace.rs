@@ -137,12 +137,26 @@ fn files(reg: &Registry, size: usize, end: Instant, smoke: bool) -> Result<()> {
             millis: 1,
         })
     };
-    c.measure("save", n, size, |_| {
+    let mut phases = Vec::with_capacity(n);
+    c.measure("save", n, size, |sample| {
         let i = input(&w)?;
         let t = Instant::now();
-        let result = w.save(G, id, i, Target::Current).map_err(Error::other)?;
-        Ok((t.elapsed(), result))
+        let job = w.plan(G, id, i, Target::Current).map_err(Error::other)?;
+        let checked = Instant::now();
+        let ready = job.prepare();
+        let written = Instant::now();
+        let result = w.finish(G, ready, i.millis).map_err(Error::other)?;
+        let done = Instant::now();
+        if sample > 0 {
+            phases.push([
+                (checked - t).as_nanos(),
+                (written - checked).as_nanos(),
+                (done - written).as_nanos(),
+            ]);
+        }
+        Ok((done - t, result))
     })?;
+    println!("save_phases_ns\t{size}\t{phases:?}");
     ok(fs::read(&p)? == b)?;
     w.execute(
         id,

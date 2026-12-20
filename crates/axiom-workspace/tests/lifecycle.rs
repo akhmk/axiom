@@ -381,20 +381,27 @@ fn interrupted_before_replace() -> Result<()> {
 #[cfg(unix)]
 #[test]
 fn unix_permissions_links_names_and_devices() -> Result<()> {
-    use std::os::unix::{
-        ffi::OsStrExt,
-        fs::{PermissionsExt, symlink},
-    };
+    use std::os::unix::fs::{PermissionsExt, symlink};
     let tmp = Dir::new()?;
-    let p = tmp.0.join(std::ffi::OsStr::from_bytes(b"\xff.sh"));
+    #[cfg(not(target_os = "macos"))]
+    let p = {
+        use std::os::unix::ffi::OsStrExt;
+        tmp.0.join(std::ffi::OsStr::from_bytes(b"\xff.sh"))
+    };
+    // APFS can reject a non-UTF-8 name before the adapter is invoked.
+    #[cfg(target_os = "macos")]
+    let p = tmp.0.join("e\u{301}.sh");
     fs::write(&p, b"x")?;
     fs::set_permissions(&p, fs::Permissions::from_mode(0o750))?;
     let link = tmp.0.join("link");
     symlink(&p, &link)?;
     assert!(revision(&link).is_err());
-    let socket = tmp.0.join("sock");
+    // Keep sockaddr_un.sun_path within its native limit even on long runner temp paths.
+    let socket = fs::canonicalize("/tmp")?.join(tmp.0.file_name().ok_or(Error::Path)?);
     let _listener = std::os::unix::net::UnixListener::bind(&socket)?;
-    assert!(matches!(revision(&socket), Err(Error::Kind)));
+    let observed = revision(&socket);
+    fs::remove_file(&socket)?;
+    assert!(matches!(observed, Err(Error::Kind)));
     let r = reg()?;
     let mut w = Workspace::new(&r, 4);
     let id = w.open(G, &p, None)?;
@@ -434,6 +441,58 @@ fn binary_and_malformed_input() {
     ] {
         assert!(decode(data, None).is_err())
     }
+}
+
+#[test]
+fn denied_restore_paths_and_replaced_slots() -> Result<()> {
+    let private = Dir::new()?;
+    let project = Dir::new()?;
+    let file = project.0.join("doc");
+    fs::write(&file, b"on disk")?;
+    let r = reg()?;
+    let mut w = Workspace::new(&r, 21);
+    let id = w.open(G, &file, None)?;
+    let hidden = w.new_document(G, 0)?;
+    w.exclude(hidden, true)?;
+    let mut v = Vault::open(&private.0, 21, [7; 32], P)?;
+    assert_eq!(v.checkpoint(&mut w, P, 1, false)?.documents, 1);
+    let (mut x, _) = v.recover(&r, P, |_| false)?;
+    assert_eq!(x.observe(id), Err(Error::Denied));
+    assert_eq!(x.order(), &[id]);
+    let (outside, _, _) = x.compare(G, id, None)?;
+    assert!(outside.same_text(w.get(id)?.history().snapshot()));
+    let slot = private.0.join(format!("{:032x}-1.axd", 21));
+    fs::rename(&slot, private.0.join("orphan"))?;
+    fs::write(&slot, b"third party")?;
+    assert_eq!(v.checkpoint(&mut w, P, 2, false), Err(Error::Conflict));
+    assert_eq!(fs::read(slot)?, b"third party");
+    Ok(())
+}
+#[test]
+fn save_boundary_and_revoked_permit() -> Result<()> {
+    let temp = Dir::new()?;
+    let p = temp.0.join("draft");
+    let r = reg()?;
+    let mut w = Workspace::new(&r, 4);
+    let id = w.new_document(G, 0)?;
+    add(&mut w, id, "a")?;
+    let plan = w.plan(G, id, input(&w, id)?, Target::As(&p, None))?;
+    add(&mut w, id, "b")?;
+    w.finish(G, plan.prepare(), 11)?;
+    w.execute(
+        id,
+        input(&w, id)?,
+        Call::new("editor.history.undo"),
+        &Budget::default(),
+    )?;
+    assert!(!w.get(id)?.dirty());
+    add(&mut w, id, "b")?;
+    let plan = w.plan(G, id, input(&w, id)?, Target::Current)?.prepare();
+    w.policy(id, ViewId(1), Access::default())?;
+    w.policy(id, ViewId(1), G.access)?;
+    assert_eq!(w.finish(G, plan, 12), Err(Error::Conflict));
+    assert_eq!(fs::read(&p)?, b"a");
+    Ok(())
 }
 proptest! {
 #![proptest_config(Config{cases:128,rng_seed:RngSeed::Fixed(9009),..Config::default()})]

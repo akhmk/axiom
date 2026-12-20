@@ -84,6 +84,7 @@ pub struct Document<'r> {
     pub(crate) external: External,
     pub(crate) protected: Option<Version>,
     pub(crate) excluded: bool,
+    pub(crate) observe_allowed: bool,
     pub(crate) pending: Option<(u128, PathBuf)>,
     pub(crate) edited: u64,
 }
@@ -304,6 +305,7 @@ impl<'r> Workspace<'r> {
                 external: External::Current,
                 protected: None,
                 excluded: false,
+                observe_allowed: true,
                 pending: None,
                 edited: 0,
             },
@@ -425,6 +427,9 @@ impl<'r> Workspace<'r> {
             return Err(Error::Denied);
         }
         let d = self.get_mut(id)?;
+        if !d.observe_allowed {
+            return Err(Error::Denied);
+        }
         let Some(p) = d.path() else {
             return Ok(External::Current);
         };
@@ -443,6 +448,18 @@ impl<'r> Workspace<'r> {
             }
         };
         Ok(d.external)
+    }
+    /// Read a competing version for comparison without replacing the local draft.
+    pub fn compare(
+        &self,
+        g: Grant,
+        id: DocumentId,
+        format: Option<Encoding>,
+    ) -> Result<(Snapshot, Encoding, Revision)> {
+        self.admit(g, "document.open", false)?;
+        let path = self.get(id)?.path().ok_or(Error::Path)?;
+        let (b, e, rev) = disk::load(path, format)?;
+        Ok((b.snapshot(), e, rev))
     }
     /// Explicit replacement starts fresh history. Retain valid endpoints, reset invalid panes.
     pub fn reload(
@@ -498,6 +515,7 @@ impl<'r> Workspace<'r> {
         d.base = Some(r);
         d.format = e;
         d.saved_format = e;
+        d.observe_allowed = true;
         d.external = External::Current;
         d.protected = None;
         self.schedule.changed(i.millis, 0);
@@ -615,6 +633,7 @@ impl<'r> Workspace<'r> {
             d.base = Some(r.clone());
             d.saved = Some(job.snapshot);
             d.saved_format = job.format;
+            d.observe_allowed = true;
             d.external = External::Current;
             d.protected = None;
             self.schedule.changed(ms, 0)
@@ -700,6 +719,7 @@ impl Workspace<'_> {
             None
         };
         if self.find(&path, fid).is_some()
+            || self.docs.values().any(|d| !d.observe_allowed)
             || self.roots.iter().any(|(_, p)| p.starts_with(&canonical))
             || self.docs.values().any(|d| {
                 d.saving()

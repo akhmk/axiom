@@ -385,8 +385,9 @@ fn restore<'r>(
         }
         let mut saved = None;
         let mut external = External::Current;
+        let observe_allowed = path.as_deref().is_none_or(&mut approved);
         if let (Some(path), Some(original)) = (&path, &base) {
-            external = if !approved(path) {
+            external = if !observe_allowed {
                 External::Unknown
             } else {
                 match disk::load(path, Some(saved_format)) {
@@ -418,6 +419,7 @@ fn restore<'r>(
                 external,
                 protected,
                 excluded: false,
+                observe_allowed,
                 pending: None,
                 edited: 0,
             },
