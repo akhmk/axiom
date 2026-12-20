@@ -12,6 +12,8 @@ cargo run --release --locked --offline -p axiom-desktop -- --probe
 cargo run --release --locked --offline -p axiom-desktop -- --font Consolas example.rs
 ```
 
+On Linux, provision the display client's runtime libraries, including `libxkbcommon-x11.so.0` for X11 (Ubuntu package `libxkbcommon-x11-0`). The [first Xvfb run](https://github.com/akhmk/axiom/actions/runs/50656470287) exposed a dependency panic before window creation when that library was absent. The CLI stays independent of these packages.
+
 The path authorizes opening that one file and user-requested replacement under the [Phase 09 basic metadata contract](WORKSPACE.md). Avoid files requiring preservation of ACLs, streams or unrelated attributes. No auto-save, automatic vault, crash recovery, or file browser. Keep a separate backup. Failed loads exit before editing. Unknown flags fail. The independent CLI remains usable without a display.
 
 |Action|Binding|

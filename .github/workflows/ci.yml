@@ -82,9 +82,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v xvfb-run || ! command -v xauth || ! command -v weston || ! compgen -G '/usr/share/vulkan/icd.d/lvp*.json' >/dev/null; then
+          packages=(xvfb xauth libxkbcommon-x11-0 weston mesa-vulkan-drivers)
+          if ! dpkg-query -s "${packages[@]}" >/dev/null 2>&1; then
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends xvfb xauth weston mesa-vulkan-drivers
+            sudo apt-get install -y --no-install-recommends "${packages[@]}"
           fi
           export XDG_RUNTIME_DIR
           XDG_RUNTIME_DIR="$(mktemp -d)"
