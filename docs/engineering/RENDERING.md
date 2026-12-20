@@ -42,6 +42,12 @@ Map UTF-8 cluster intervals to extended graphemes. Union advances within one gra
 
 Limit each projection to 512 rows, 4,096 bytes per paragraph, 65,536 text bytes total and 131,072 laid out glyphs. No overscan. A paragraph exceeding either text bound displays a non-interactive warning. This is degraded display, with no exact horizontal editing on that row. The core retains all bytes. No normalization. Zoom and display scale must yield at most 128 physical font pixels. Surface dimensions are limited to 8,192 per axis. System font metadata, native rasterizer scratch, driver allocations and total process memory are outside the explicit atlas budget. These limits are not a sandbox.
 
+### Fallback and invalidation
+
+The initial macOS arm64 [run](https://github.com/akhmk/axiom/actions/runs/50654305489) rejected three layouts. Seed 110011 reduced one failure to `資ع` at scale 0.5. Check advanced shaping advances, offsets, ascent and descent for non-finite values before layout. Exclude the offending face from this host's in-memory font database and reshape the original line up to twice. Never remove system files or rewrite source. Stop before removing the last face. Reject remaining invalid metrics and cluster ranges that do not index valid UTF-8. The exact failing system face was not identified. A missing glyph still depends on available fonts.
+
+Occlusion, suspension and invalid size inhibit frame requests independently. F5 resets retry state only. Failed presentation discards the hit map and blocks pointer placement until a matching redraw. The document and pending storage receipts survive.
+
 ## Device contract
 
 [Presenter](../../crates/axiom-desktop/src/gpu.rs) requests a surface-compatible low-power adapter from wgpu primary backends. This is a preference. Enumeration can wake other GPUs. Use `--high`, `--software`, or constrain the backend with `--dx12`, `--vulkan` or `--metal`. Require wgpu default device limits, an sRGB surface, RGBA8 texture uploads and FIFO presentation. No special shader features. Actual driver compatibility requires testing. No second renderer. Limit queued presentation latency hint to two. The compositor chooses cadence. Refresh rates, VRR and input-to-photon latency need external evidence.
@@ -57,7 +63,9 @@ cargo test -p axiom-desktop --locked --offline
 cargo test -p axiom-desktop --release --test native --locked --offline -- --ignored
 ```
 
-[Geometry fixtures](../../crates/axiom-desktop/src/tests.rs) compare boundaries, extents, selection/caret counts, tabs and invalidation under 100, 125, 150, 175, 200 and 300 percent scales. The seeded property campaign covers 128 Unicode cases. Fonts differ by runner. Inspect changed geometry and representative native screenshots before accepting changes. No cross-platform bitmap approval. Test-only schedules inject adapter, surface, timeout, device, layout, shader and pressure outcomes. Simulated IME cancellation and a failed draw preserve undo. The actual probe opens disposable mixed text, invokes native event handlers, verifies edits, undo/redo, selection, scrolling, resize request, explicit device reconstruction and exact saved bytes. It cannot prove physical device loss or all OS event paths.
+[Geometry fixtures](../../crates/axiom-desktop/src/tests.rs) compare boundaries, extents, selection/caret counts, tabs and invalidation under 100, 125, 150, 175, 200 and 300 percent scales. The seeded property campaign covers 128 Unicode cases. Fonts differ by runner. Inspect changed geometry and representative native screenshots before accepting changes. No cross-platform bitmap approval. Test-only schedules inject adapter, surface, timeout, device, layout, shader and pressure outcomes. Simulated IME cancellation and a failed draw preserve undo.
+
+The [window probe](../../crates/axiom-desktop/src/probe.rs) uses a disposable mixed document, scripted handlers, edits, undo/redo, selection and scrolling. Require both actual window and rendered viewport to reach 810 × 510 physical pixels. Signal device loss through the draw path, wait for scheduled recreation, verify unsaved state and two cursors, zoom and compare the saved bytes. Expect one `graphics failure Device` message and two successful initializations. A 60 s event-loop deadline covers stalled redraws, excluding blocked native calls. This exercises recovery from a notification. Physical loss, a hung driver and real OS input still require separate evidence.
 
 ## Allocation diagnostic
 
@@ -91,3 +99,26 @@ The matrix uses repeated mixed LF/CRLF Rust, Kazakh, combining text, emoji, Arab
 - Three alternating pairs with the same small control gave first-frame ranges 1.49–1.70 s on D3D12 and 0.89–1.90 s on Vulkan. Sampled private peaks were about 416–429 versus 287 MiB. Neither justifies promoting a fixed backend. Initial first frame during compilation reached 7.43 s. A separate seven-row Consolas window with steady caret consumed 31.25 ms process CPU in 6.136 s, about 0.51% of one core, with 351 MiB working set and 297 MiB private commit. This short sample does not establish long idle or energy behavior.
 - Windows smoke passed on Intel UHD via Vulkan and D3D12, NVIDIA RTX 3050 Laptop 32.0.16.2124 via Vulkan and Microsoft Basic Render Driver via D3D12. Manual 150% inspection confirmed mixed-script output, color emoji, pointer placement, number insertion, keyboard undo/redo, save, select all and close. No physical loss, monitor transition, VRR, hardware IME, screen reader, Wayland/X11 or Metal/Retina runtime evidence. No GPU timestamps, hardware memory counters, idle GPU, whole-process allocation trace, thermal or battery evidence. Uncontrolled startup and memory exceed the 300 ms and 80 MB aspirations. Dispatch stayed below 8 ms p95 in the matrix. The entire presentation path exceeded it. No claim of 144 displayed FPS.
 - Keep E3 and Phase 12 readiness open. Repeat at fixed power with cold/warm trial order, external camera, allocator profiling, driver capture, display changes and assistive text tasks. For Phase 39 match OS, fonts, DPI, frame cadence, file, actions, services, extensions and language features. Compare VS Code, Zed, Sublime Text and JetBrains in equivalent modes. Report Helix and Neovim with the terminal emulator and its costs separately. No competitive ranking from these data.
+
+### Follow-up on 944262a
+
+Same host and release profile, explicit Intel Vulkan, `render.ps1 -Stress -Backend vulkan`. One uncontrolled trial per fixture, 120 updates each. Times in ms. Private commit is the sampled peak in MiB. Rate counts submission intervals per second. Preserve the earlier run above for variance.
+
+|Fixture|First|Render median / p95|Layout p95|Acquire p95|Input p95|Input to present return p95|Rate|Private|
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|10 KiB|1316|7.548 / 8.534|0.072|8.173|0.070|8.736|147.35|286|
+|100 KiB|1198|7.524 / 8.890|0.144|8.155|0.086|9.139|147.28|287|
+|1 MiB|1182|7.809 / 8.743|0.093|8.126|0.087|9.012|137.56|288|
+|10 MiB|1443|7.709 / 8.859|0.187|8.120|0.092|9.118|139.09|298|
+|100 MiB|2381|7.920 / 9.889|0.218|9.515|0.103|10.093|124.35|403|
+|Short lines|784|7.928 / 11.393|0.098|10.889|0.113|11.864|128.93|288|
+|Long line warning|1255|7.848 / 9.306|0.014|8.904|0.052|9.547|133.67|287|
+|Control|1223|7.615 / 9.295|0.171|8.587|0.121|9.555|139.25|286|
+|Busy|1171|7.949 / 9.363|0.094|8.696|0.093|9.614|127.53|286|
+|512 selections|1264|7.589 / 8.829|0.092|8.339|0.055|9.119|143.72|286|
+
+On 1 MiB, graphics initialization took 962 ms. Median acquisition grew from 0.036 to 7.052 ms between runs while its p95 fell. The render median moved with acquisition. Do not infer an optimization or regression from this uncontrolled comparison. The 100 MiB first view still laid out just 19 rows. Busy recorded four scans and four checkpoints, 2.91 CPU seconds in 3.08 s against 0.83 in 3.00 s for control.
+
+Windows probe passed on Intel Vulkan and again with `--font "Cascadia Code" --ligatures` on Intel D3D12, NVIDIA Vulkan and D3D12, and software D3D12. A shell invocation split one flag and failed argument validation before startup. Reran with an explicit argument array. These checks do not establish exact glyph coverage.
+
+Idle observation used the 10 KiB fixture with `--steady --vulkan`, beginning two seconds after first present. Sample process CPU and Windows CIM GPU engine and process memory counters for this PID 15 times, sleeping one second between queries. In 22.05 s the process used 125 ms CPU (0.57% of one core, above the 0.5% goal), ending at 282 MiB private and 334 MiB working set. All 27 engine counters reported zero sampled utilization and the summed running counter stayed constant. Process GPU counters reported 258 MiB shared and zero dedicated. Counter scopes overlap, so do not sum them with the explicit 19,136,512-byte rendering budget or private commit. Sampling can miss activity. No energy or universal idle claim.

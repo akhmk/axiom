@@ -5,6 +5,15 @@
 
 ## Phase 11 handoff
 
+### Review follow-up
+
+- [Draft #11](https://github.com/akhmk/axiom/pull/11) remains stacked on #10. Fixed macOS arm64 layout failures with bounded fallback retries. Kept the minimized CJK/Arabic case, seeded suite and strict cluster checks. The macOS runner passed both test configurations after the fix. No Metal presentation claim.
+- Separated surface availability from retries and invalidated failed hit maps. The release probe now requires an observed resize, simulated device-loss notification, scheduled recovery with two cursors and unsaved edits, zoom and byte-exact save. Passed on Windows Intel and NVIDIA hardware via both Vulkan and D3D12 plus software D3D12. Added a Linux CI software lane for X11 and Wayland. Consult [checks](https://github.com/akhmk/axiom/pull/11/checks) for the exact submitted revision.
+- Local Rust 1.100.1 locked workspace checks, both Clippy and test variants (113/114 passed), docs, release build, 13 release geometry/desktop unit tests, native round trip, seven opt-in core/workspace checks, dependency policy and actionlint passed. A subsequent [Linux run](https://github.com/akhmk/axiom/actions/runs/50655830468) reported intermittent Busy on immediate vault reopen. Isolated Unix child launch from these tests to prevent potential descriptor inheritance and tightened wrong-key verification. No production lock changes. All 13 lifecycle tests passed locally.
+- [Measurements](docs/engineering/RENDERING.md) include 100 MiB, contention, idle GPU counters and remaining limitations. At 1 MiB, first present took 1.18 s, render p95 8.74 ms, private peak 288 MiB. Steady idle CPU was 0.57% of one core over 22 s. Startup, memory and idle goals remain open. Review E3 on real platforms before moving on. No Phase 12 work.
+
+### Initial submission
+
 - Fetched origin and verified reviewed Phase 01–04 ancestry through main f49e131. [PR #10](https://github.com/akhmk/axiom/pull/10) at 2772e9b had [five successful hosted checks](https://github.com/akhmk/axiom/actions/runs/50620136831). Main lacks the editor stack. Based `feature/phase-11-gpu-rendering` on that exact parent after owner authorization. No merges or history rewrites.
 - [ADR 021](docs/adr/021.md) records the GPUI compiler-floor incompatibility and provisional lower stack. [Desktop](docs/engineering/RENDERING.md) uses one native window, immutable core snapshots, checked input and ordered save. No second editor, Phase 12 features or production toolkit approval. Recheck license and duplicate-version exceptions before distribution.
 - Windows release smoke covered Intel Vulkan/D3D12, NVIDIA Vulkan and software D3D12. Verified interactive 150% pointer, keyboard, mixed-script presentation, undo/redo, select-all and save on a disposable file. Explicit device reconstruction passed. Fixed missing-family tab geometry and reran all 11 desktop unit tests, including 128 seeded cases. A bad local shell argument expansion in an initial busy invocation was corrected and rerun.

@@ -37,6 +37,8 @@ Read the [runtime contract](docs/engineering/RUNTIME.md) before changing asynchr
 
 Read the [renderer contract](docs/engineering/RENDERING.md) before changing presentation. Keep the CLI independent and graphics out of core. Check actual versions and viewport metrics for hit testing. Never infer an editable position from a partial line. Use the existing dispatcher and ordered storage receipts. Preserve dirty state through device recovery. Exercise the opt-in native probe only with a graphical session. Report geometry, real device, accessibility and presentation evidence separately.
 
+Keep the macOS mixed CJK/RTL regression and seeded geometry suite on each native runner. Reject invalid shaping metrics before building hit maps. A failed presentation invalidates the frame. Exercise device notification, resize acknowledgement and exact save on a disposable fixture. Label Xvfb and headless Weston software results separately from physical GPU or monitor evidence.
+
 ## Verification and handoff
 
 Read the [local storage contract](docs/engineering/WORKSPACE.md) before changing effects. Keep OS calls in axiom-workspace. Never grant filesystem access via a session, configuration file or recovered state. Bind authority to approved paths, check physical identities, preserve unknown stages and validate content again before replacing files. Do not weaken sync to improve latency. Acknowledge only the captured generation. Checkpoint intent explicitly when protection is required. Keep keys and decrypted records out of logs. Test stale grants, concurrent edits, external writers, damaged slots and all native lanes using disposable fixtures. Use a separate benchmark target to avoid replacing a running tool.

@@ -1,6 +1,8 @@
 # CI strategy
 
-`ci.yml` checks pushes to `main` and pull requests targeting `main` or the Phase 05–10 branches. Native Windows x64 MSVC, Linux x64 GNU and macOS arm64 jobs verify the host triple, reviewed direct dependency graph, tests and smoke workloads through runtime contention. Linux also tests the Rust 1.85.0 floor in both feature configurations. A separate Linux job runs instrumented history and workspace tests with AddressSanitizer on nightly-2025-10-01. This development-only toolchain does not enter release builds. Results refer only to the exact revision and runners used. The desktop tests exercise headless geometry with installed system fonts. Native jobs have 30 minutes for the expanded graph. The opt-in display probe remains outside hosted runner requirements.
+`ci.yml` checks pushes to `main` and pull requests targeting `main` or the Phase 05–10 branches. Native Windows x64 MSVC, Linux x64 GNU and macOS arm64 jobs verify the host triple, reviewed direct dependency graph, tests and smoke workloads through runtime contention. Linux also tests the Rust 1.85.0 floor in both feature configurations. A separate Linux job runs instrumented history and workspace tests with AddressSanitizer on nightly-2025-10-01. This development-only toolchain does not enter release builds. Results refer only to the exact revision and runners used. The desktop tests exercise headless geometry with installed system fonts. Native jobs have 30 minutes for the expanded graph.
+
+Linux additionally runs the release [window probe](RENDERING.md) with software Vulkan on Xvfb and headless Weston, bounded to 90 seconds per process. Missing test packages come from the ephemeral runner's configured Ubuntu repositories. No hardware GPU required. Physical display tests remain opt-in.
 
 ```text
 cargo fetch --locked
