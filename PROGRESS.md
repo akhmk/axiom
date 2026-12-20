@@ -1,7 +1,32 @@
 # AXIOM • handoff, 2026-12-20
 
 
-**Phase 10 headless runtime implemented for stacked review. No Phase 11 work started.**
+**Phase 11 native renderer implemented for stacked review. E3 and Phase 12 readiness remain open.**
+
+## Phase 11 handoff
+
+### Laptop performance follow-up
+
+- [Paired review](docs/engineering/RENDERING.md#startup-and-memory-review) on Windows compared 946afd8 with f1c02c8. Six alternating 1 MiB pairs yielded median first present of 3.48 → 1.63 s, sampled private peak 304 → 110 MiB and working set 350 → 162 MiB. Median run p95 render was 8.90 → 9.08 ms. Uncontrolled observations. No release baseline change.
+- Windows now overlaps Vulkan discovery with startup and tries D3D12 if automatic Vulkan initialization fails. Preserve explicit selection. The first attempt exceeded the document admission limit. Charge the loader separately within the process budget. Use memory-oriented driver hints, demand-sized GPU resources and borrowed row lookups. Cached scroll allocations fell from 22 to two. No new dependencies or file formats.
+- Rust 1.100.1 locked local gates passed including both Clippy variants, 116/117 tests, docs, release, 16 desktop unit tests, seven opt-in campaigns, actionlint and dependency policy. Passed the 13-case stress matrix, two-pair script replay, hardware and software probes and unavailable-Vulkan fallback. Verify hosted checks on the exact pushed commit.
+- E3 remains open. Prioritize loader latency, pressure from new script coverage, stable idle measurements and physical platform qualification. No Phase 12 work.
+
+### Review follow-up
+
+- [Draft #11](https://github.com/akhmk/axiom/pull/11) remains stacked on #10. Fixed macOS arm64 layout failures with bounded fallback retries. Kept the minimized CJK/Arabic case, seeded suite and strict cluster checks. The macOS runner passed both test configurations after the fix. No Metal presentation claim.
+- Separated surface availability from retries and invalidated failed hit maps. The release probe now requires an observed resize, simulated device-loss notification, scheduled recovery with two cursors and unsaved edits, zoom and byte-exact save. Passed on Windows Intel and NVIDIA hardware via both Vulkan and D3D12 plus software D3D12. Added a Linux CI software lane for X11 and Wayland. Consult [checks](https://github.com/akhmk/axiom/pull/11/checks) for the exact submitted revision.
+- Local Rust 1.100.1 locked workspace checks, both Clippy and test variants (113/114 passed), docs, release build, 13 release geometry/desktop unit tests, native round trip, seven opt-in core/workspace checks, dependency policy and actionlint passed. A subsequent [Linux run](https://github.com/akhmk/axiom/actions/runs/50655830468) reported intermittent Busy on immediate vault reopen. Isolated Unix child launch from these tests to prevent potential descriptor inheritance and tightened wrong-key verification. No production lock changes. All 13 lifecycle tests passed locally.
+- [Measurements](docs/engineering/RENDERING.md) include 100 MiB, contention, idle GPU counters and remaining limitations. At 1 MiB, first present took 1.18 s, render p95 8.74 ms, private peak 288 MiB. Steady idle CPU was 0.57% of one core over 22 s. Startup, memory and idle goals remain open. Review E3 on real platforms before moving on. No Phase 12 work.
+
+### Initial submission
+
+- Fetched origin and verified reviewed Phase 01–04 ancestry through main f49e131. [PR #10](https://github.com/akhmk/axiom/pull/10) at 2772e9b had [five successful hosted checks](https://github.com/akhmk/axiom/actions/runs/50620136831). Main lacks the editor stack. Based `feature/phase-11-gpu-rendering` on that exact parent after owner authorization. No merges or history rewrites.
+- [ADR 021](docs/adr/021.md) records the GPUI compiler-floor incompatibility and provisional lower stack. [Desktop](docs/engineering/RENDERING.md) uses one native window, immutable core snapshots, checked input and ordered save. No second editor, Phase 12 features or production toolkit approval. Recheck license and duplicate-version exceptions before distribution.
+- Windows release smoke covered Intel Vulkan/D3D12, NVIDIA Vulkan and software D3D12. Verified interactive 150% pointer, keyboard, mixed-script presentation, undo/redo, select-all and save on a disposable file. Explicit device reconstruction passed. Fixed missing-family tab geometry and reran all 11 desktop unit tests, including 128 seeded cases. A bad local shell argument expansion in an initial busy invocation was corrected and rerun.
+- The release matrix includes 10 KiB through 100 MiB, short and over-budget lines, 512 selections and scheduled contention. 1 MiB first present took 3.02 s with 16.41 ms p95 render and about 298 MiB sampled private peak. 100 MiB layout p95 was 0.108 ms. Startup, memory, pacing and idle targets need further work. No cold-start, physical latency or energy sign-off. See the contract for protocols and remaining device tests. The separate allocation probe recorded 1,703 allocated bytes per warm single-row scroll at both fixture sizes and zero for the cached scene sink.
+- Local locked verification used Rust 1.100.1. Rust 1.85.0 repeated both workspace test configurations with the same totals. Formatting, workspace check and feature variants, Clippy with warnings denied, default/all-feature tests (111/112 passed), documentation tests, rustdoc, release build, CLI process and six component smokes, UAX 29, payload, extreme cursors, bounded cursor/command/session campaigns, runtime stress, release graphics tests and the ignored native round trip passed. actionlint and cargo-deny passed. Check hosted results for the exact submitted commit.
+- Next step is sequential review of #5 through #10 and this stack. Resolve E3, assistive text, IME, platform, performance, long-line and dependency evidence before adoption. Keep Phase 12 and automatic integration out of scope.
 
 ## Phase 10 handoff
 

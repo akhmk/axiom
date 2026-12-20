@@ -1,5 +1,9 @@
 # Running the Phase 04 tools
 
+## Phase 11 graphics
+
+Follow [rendering measurements](RENDERING.md) for the release executable, [Windows workload](../../benchmarks/render.ps1), frame boundaries and driver constraints. The desktop driver shares the Phase 04 statistics module. It keeps its raw output separate from CLI process results. Never feed presentation samples to CLI comparison.
+
 ## Phase 10 runtime
 
 Build an isolated release target with `cargo build --release --locked --offline -p axiom-bench --features buffer`. Run `axiom-bench runtime` for 100, 1,000 and 10,000 jobs. Use `runtime smoke` for CI and `runtime stress` for 100,000. Preserve the AXIOM-RUNTIME 1 stream and require a final passed status. Keep failed runs. The 600 s deadline is checked between batches and samples. Individual waits have a 15 s guard. See [sampling, environment and interpretation](RUNTIME.md).

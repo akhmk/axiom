@@ -24,3 +24,4 @@ Recorded 2026-12-19. Accepted means a design invariant selected for this proposa
 |[018](018.md)|Document history and protected checkpoints|Phase 08 implementation for review|
 |[019](019.md)|Local storage adapter and crash recovery|Phase 09 implementation for review|
 |[020](020.md)|Bounded host work and storage ordering|Phase 10 implementation for review|
+|[021](021.md)|Native viewport and GPU presenter|Phase 11 implementation for review, E3 open|

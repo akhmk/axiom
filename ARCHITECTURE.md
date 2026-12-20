@@ -2,6 +2,8 @@
 
 **Design for review, 19 December 2026.** Start with a headless Rust document library. A native desktop host serializes changes, runs trusted computation over immutable snapshots and mediates effects. Editing, navigation, refactoring, projects and debugging use locally provisioned tools. No mandatory network, account, telemetry, agent runtime or enterprise controller. No production implementation is authorized by this document.
 
+[Phase 11](docs/engineering/RENDERING.md) exercises the lower-stack presenter from [ADR 021](docs/adr/021.md) in a separate desktop executable downstream of workspace and core. Toolkit adoption awaits E3.
+
 ## Read in workflow order
 
 |Question|Contract|

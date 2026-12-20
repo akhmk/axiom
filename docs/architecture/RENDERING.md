@@ -1,5 +1,7 @@
 # Native interaction and presentation
 
+[Phase 11 implementation and measurements](../engineering/RENDERING.md) cover one unwrapped view. The remaining text describes the intended platform contract.
+
 **First probe: GPUI 0.3.0.** Its [native desktop API](https://docs.rs/gpui/0.3.0/gpui/) and integrated GPU shell reduce the number of components to assemble. Apache-2.0, separate asset rights, evolving API and no guaranteed compiler floor. The fallback design combines [winit IME](https://docs.rs/winit/latest/winit/event/enum.Ime.html), [wgpu device handling](https://docs.rs/wgpu/latest/wgpu/struct.Device.html), [cosmic-text](https://github.com/pop-os/cosmic-text) for shaping/fallback and [AccessKit](https://github.com/AccessKit/accesskit) for assistive adapters. More control, higher integration cost. Iced is a candidate if window scaffolding dominates. egui chiefly suits auxiliary panels. See [maintenance and licenses](../research/TECHNOLOGY_EVALUATION.md). No toolkit is verified for AXIOM. Do not run both event loops together.
 
 ## Frame path

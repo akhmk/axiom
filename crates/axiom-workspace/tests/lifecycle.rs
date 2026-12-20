@@ -22,6 +22,11 @@ use std::{
 #[cfg(windows)]
 use winapi_util as _;
 use {chacha20poly1305 as _, fs2 as _, sha2 as _, zeroize as _};
+// A child can briefly inherit open file descriptions between fork and exec,
+// extending an exclusive lease past drop. Isolate immediate-reopen fixtures
+// from our process launch, without retrying or relaxing the vault lock.
+#[cfg(unix)]
+static CHILD_LAUNCH: std::sync::RwLock<()> = std::sync::RwLock::new(());
 const G: Grant = Grant {
     source: Source::Keyboard,
     access: Access {
@@ -279,6 +284,8 @@ fn roots_rules_events_and_effects() -> Result<()> {
 
 #[test]
 fn encrypted_reopen_wrong_key_missing_backing_and_slots() -> Result<()> {
+    #[cfg(unix)]
+    let _no_launch = CHILD_LAUNCH.read().map_err(|_| Error::Config)?;
     let tmp = Dir::new()?;
     let project = Dir::new()?;
     let file = project.0.join("a");
@@ -318,7 +325,10 @@ fn encrypted_reopen_wrong_key_missing_backing_and_slots() -> Result<()> {
     v.checkpoint(&mut w, P, 25, true)?;
     assert!(v.bytes()? > 0);
     drop(v);
-    assert!(Vault::open(&tmp.0, 7, [9; 32], P).is_err());
+    assert!(matches!(
+        Vault::open(&tmp.0, 7, [9; 32], P),
+        Err(Error::Corrupt)
+    ));
     let mut v = Vault::open(&tmp.0, 7, [3; 32], P)?;
     let (mut restored, issues) = v.recover(&r, P, |_| true)?;
     assert!(issues.is_empty());
@@ -369,10 +379,15 @@ fn interrupted_before_replace() -> Result<()> {
         std::process::exit(73)
     }
     let tmp = Dir::new()?;
-    let status = Command::new(std::env::current_exe()?)
+    #[cfg(unix)]
+    let launch = CHILD_LAUNCH.write().map_err(|_| Error::Config)?;
+    let mut child = Command::new(std::env::current_exe()?)
         .args(["--exact", "interrupted_before_replace"])
         .env("AXIOM_SYNTHETIC_CHILD_DIR", &tmp.0)
-        .status()?;
+        .spawn()?;
+    #[cfg(unix)]
+    drop(launch);
+    let status = child.wait()?;
     assert_eq!(status.code(), Some(73));
     assert!(!tmp.0.join("new").exists());
     let mut v = Vault::open(&tmp.0, 1, [1; 32], P)?;

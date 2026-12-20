@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, feature/phase-05-text-buffer, feature/phase-06-cursor-engine, feature/phase-07-command-engine, feature/phase-08-history-engine, feature/phase-09-workspace-filesystem]
+    branches: [main, feature/phase-05-text-buffer, feature/phase-06-cursor-engine, feature/phase-07-command-engine, feature/phase-08-history-engine, feature/phase-09-workspace-filesystem, feature/phase-10-async-runtime]
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
   build:
     name: Build and test (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 12
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -48,12 +48,18 @@ jobs:
           cargo fetch --locked
           $metadata = cargo metadata --format-version 1 --locked --offline | ConvertFrom-Json
           $packages = @($metadata.packages | Where-Object { $_.id -in $metadata.workspace_members })
-          if (($packages.name | Sort-Object) -join ',' -ne 'axiom-app,axiom-bench,axiom-core,axiom-workspace') {
+          if (($packages.name | Sort-Object) -join ',' -ne 'axiom-app,axiom-bench,axiom-core,axiom-desktop,axiom-workspace') {
             throw 'Unexpected workspace membership'
           }
           foreach ($p in $packages) {
             $edges = @($p.dependencies | Where-Object { $_.kind -ne 'dev' } | ForEach-Object { $_.name } | Sort-Object) -join ','
-            $expected = @{ 'axiom-app' = ''; 'axiom-core' = 'ropey,unicode-segmentation'; 'axiom-bench' = 'axiom-core,axiom-workspace'; 'axiom-workspace' = 'axiom-core,chacha20poly1305,fs2,getrandom,libc,sha2,winapi-util,zeroize' }
+            $expected = @{
+              'axiom-app' = ''
+              'axiom-core' = 'ropey,unicode-segmentation'
+              'axiom-bench' = 'axiom-core,axiom-workspace'
+              'axiom-workspace' = 'axiom-core,chacha20poly1305,fs2,getrandom,libc,sha2,winapi-util,zeroize'
+              'axiom-desktop' = 'axiom-core,axiom-workspace,cosmic-text,pollster,unicode-segmentation,wgpu,winit'
+            }
             if ($null -ne $p.source -or $edges -ne $expected[$p.name]) {
               throw 'Unexpected production or tooling dependency'
             }
@@ -71,6 +77,28 @@ jobs:
           cargo check --workspace --no-default-features --locked --offline
           cargo check --workspace --all-features --locked --offline
       - run: cargo build --workspace --release --locked --offline
+      - name: Exercise X11 and Wayland windows with Mesa software Vulkan
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          packages=(xvfb xauth libxkbcommon-x11-0 weston mesa-vulkan-drivers)
+          if ! dpkg-query -s "${packages[@]}" >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${packages[@]}"
+          fi
+          export XDG_RUNTIME_DIR
+          XDG_RUNTIME_DIR="$(mktemp -d)"
+          timeout 90s xvfb-run -a ./target/release/axiom-desktop --software --vulkan --probe
+          unset DISPLAY
+          weston --backend=headless-backend.so --socket=axiom-test --idle-time=0 --width=1280 --height=800 &
+          compositor=$!
+          trap 'kill "$compositor" 2>/dev/null || true' EXIT
+          for i in {1..100}; do
+            if test -S "$XDG_RUNTIME_DIR/axiom-test"; then break; fi
+            sleep 0.1
+          done
+          WAYLAND_DISPLAY=axiom-test timeout 90s ./target/release/axiom-desktop --software --vulkan --probe
       - run: cargo run --locked --offline --release -p axiom-bench --features buffer -- buffer smoke
       - run: cargo run --locked --offline --release -p axiom-bench --features buffer -- cursor smoke
       - run: cargo run --locked --offline --release -p axiom-bench --features buffer -- command smoke
