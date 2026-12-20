@@ -4,7 +4,7 @@ use cosmic_text::{
     Attrs, AttrsList, BufferLine, Family, FeatureTag, FontFeatures, FontSystem, LayoutGlyph,
     LineEnding, Shaping, Style, Weight, Wrap,
 };
-use std::{collections::HashMap, ops::Range, rc::Rc};
+use std::{borrow::Cow, collections::HashMap, ops::Range, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub const MAX_SIDE: u32 = 8192;
@@ -398,39 +398,53 @@ impl Layout {
             self.cache.clear();
             self.key = Some(key)
         }
-        let mut next = HashMap::<String, Rc<Row>>::new();
-        let mut rows = Vec::new();
+        let visible = v.visible(s.line_count())?;
+        let mut next =
+            HashMap::<String, Rc<Row>>::with_capacity(self.cache.len().min(visible.len()));
+        let mut rows = Vec::with_capacity(visible.len());
         let mut misses = 0;
         let mut bytes = 0;
         let mut longest = 0f32;
         let mut glyphs = 0;
-        for i in v.visible(s.line_count())? {
+        for i in visible {
             let start = s.line_start(Line(i)).map_err(|_| Error::Range)?;
             let line = s.line(Line(i), false).map_err(|_| Error::Range)?;
             let n = line.len_bytes();
             let limited = n > LINE_BYTES || bytes + n > FRAME_BYTES;
             let text = if limited {
-                "[line exceeds layout budget]".to_owned()
+                Cow::Borrowed("[line exceeds layout budget]")
             } else {
                 bytes += n;
-                line.to_string()
+                // Most visible lines are contiguous. Only join split rope slices.
+                let first = line.chunks().next().unwrap_or_default();
+                if first.len() == n {
+                    Cow::Borrowed(first)
+                } else {
+                    Cow::Owned(line.to_string())
+                }
             };
-            let row = if let Some(row) = next.get(&text).or_else(|| self.cache.get(&text)) {
+            let row = if let Some(row) = next.get(text.as_ref()) {
                 row.clone()
             } else {
-                misses += 1;
-                Rc::new(
-                    self.shape(v, &text, Wrap::None, None)?
+                // Move the key and shaped row across frames together.
+                let (key, row) = if let Some(entry) = self.cache.remove_entry(text.as_ref()) {
+                    entry
+                } else {
+                    misses += 1;
+                    let row = self
+                        .shape(v, &text, Wrap::None, None)?
                         .pop()
-                        .ok_or(Error::Shape)?,
-                )
+                        .ok_or(Error::Shape)?;
+                    (text.into_owned(), Rc::new(row))
+                };
+                next.insert(key, row.clone());
+                row
             };
             glyphs += row.glyphs.len();
             if glyphs > FRAME_BYTES * 2 {
                 return Err(Error::Limit);
             }
             longest = longest.max(row.width);
-            next.insert(text, row.clone());
             let y = (((i - v.first) as f32 - v.frac) * v.height_px()).round();
             rows.push(Visible {
                 start,

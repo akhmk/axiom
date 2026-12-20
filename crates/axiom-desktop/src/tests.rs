@@ -174,6 +174,25 @@ fn stale_buffer_selection_and_analysis_never_mix() -> Result<()> {
 }
 
 #[test]
+fn fragmented_lines_reuse_their_shape_after_scroll() -> Result<()> {
+    let text = "Әe\u{301}a".repeat(400);
+    let b = TextBuffer::from_text(&format!("first\n{text}\n{text}\nlast"))?;
+    let s = b.view();
+    assert!(s.line(axiom_core::Line(1), false)?.chunks().count() > 1);
+    let set = SelectionSet::new(s, Byte(0))?;
+    let mut v = Viewport::new(500, 46, 1., Font::default()).unwrap();
+    let mut l = Layout::new().unwrap();
+    let first = l.prepare(s, &set, &mut v, false).unwrap();
+    v.scroll(0., v.height_px() as f64, s.line_count());
+    let next = l.prepare(s, &set, &mut v, false).unwrap();
+    assert_eq!(next.misses, 0);
+    assert!(Rc::ptr_eq(&first.rows[1].row, &next.rows[0].row));
+    assert!(Rc::ptr_eq(&next.rows[0].row, &next.rows[1].row));
+    assert_eq!(next.rows[1].row.cells.last().unwrap().range.end, text.len());
+    Ok(())
+}
+
+#[test]
 fn virtualization_refuses_partial_paragraphs() -> Result<()> {
     let mut v = viewport();
     let mut l = Layout::new().unwrap();
