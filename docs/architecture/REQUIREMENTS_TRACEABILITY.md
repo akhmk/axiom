@@ -9,7 +9,7 @@ Phase 04 [measurement infrastructure](../engineering/BENCHMARKING.md) exercises 
 |00|M2|Text 03,04|E1|Read-only unsupported encoding|Edit and snapshot costs|10k histories, exact untouched save, differential test|
 |01|M2|Core 03,04,07,18|Unicode corpus|Validate versions, view and spans before mutation|Seek, boundary scan and cursor scaling|[Phase 06](../engineering/CURSOR_ENGINE.md) grapheme, overlap, remap and atomicity tests. [Phase 07](../engineering/COMMANDS.md) adds checked dispatch and history handoff. [Phase 08](../engineering/HISTORY.md) verifies branching undo and protected history restore.|
 |02|M2|Storage 09,14,19|E2|Preserve drafts and third states|5 s draft target|[Local save and recovery](../engineering/WORKSPACE.md) tests cover draft revalidation and staged exits. Hardware durability and hard deadlines remain unverified.|
-|03|M3|Platform 02,06|E3|Bound input and device lifetime|Frame and idle targets|Three OS families plus X11/Wayland, composition, bidi, DPI and loss E2E|
+|03|M3|Platform 02,06,21|E3|Bound input and device lifetime|Frame and idle targets|[Single-view presentation](../engineering/RENDERING.md) tested on Windows. Three OS families plus X11/Wayland, composition, bidi, DPI and loss E2E remain open.|
 |04|M3|Interaction 06,07|Assistive adapters|Consent accessible in trusted UI|Viewport and text queries|Phase 07 tests normalized inputs. Native keyboard, pointer and NVDA/VoiceOver/Orca tasks at 200% remain open|
 |05|M3–4|Host 01,05,08|Local tools and E4|Deny remote dependency|Startup, input and energy|Offline full journey plus benchmark protocol|
 |06|M3+|Broker 13,15|Trust states|Zero implicit execution or source export|Policy check latency|Restricted fixture, no helpers, downloads or markers|

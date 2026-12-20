@@ -1,7 +1,16 @@
 # AXIOM • handoff, 2026-12-20
 
 
-**Phase 10 headless runtime implemented for stacked review. No Phase 11 work started.**
+**Phase 11 native renderer implemented for stacked review. E3 and Phase 12 readiness remain open.**
+
+## Phase 11 handoff
+
+- Fetched origin and verified reviewed Phase 01–04 ancestry through main f49e131. [PR #10](https://github.com/akhmk/axiom/pull/10) at 2772e9b had [five successful hosted checks](https://github.com/akhmk/axiom/actions/runs/50620136831). Main lacks the editor stack. Based `feature/phase-11-gpu-rendering` on that exact parent after owner authorization. No merges or history rewrites.
+- [ADR 021](docs/adr/021.md) records the GPUI compiler-floor incompatibility and provisional lower stack. [Desktop](docs/engineering/RENDERING.md) uses one native window, immutable core snapshots, checked input and ordered save. No second editor, Phase 12 features or production toolkit approval. Recheck license and duplicate-version exceptions before distribution.
+- Windows release smoke covered Intel Vulkan/D3D12, NVIDIA Vulkan and software D3D12. Verified interactive 150% pointer, keyboard, mixed-script presentation, undo/redo, select-all and save on a disposable file. Explicit device reconstruction passed. Fixed missing-family tab geometry and reran all 11 desktop unit tests, including 128 seeded cases. A bad local shell argument expansion in an initial busy invocation was corrected and rerun.
+- The release matrix includes 10 KiB through 100 MiB, short and over-budget lines, 512 selections and scheduled contention. 1 MiB first present took 3.02 s with 16.41 ms p95 render and about 298 MiB sampled private peak. 100 MiB layout p95 was 0.108 ms. Startup, memory, pacing and idle targets need further work. No cold-start, physical latency or energy sign-off. See the contract for protocols and remaining device tests. The separate allocation probe recorded 1,703 allocated bytes per warm single-row scroll at both fixture sizes and zero for the cached scene sink.
+- Local locked verification used Rust 1.100.1. Rust 1.85.0 repeated both workspace test configurations with the same totals. Formatting, workspace check and feature variants, Clippy with warnings denied, default/all-feature tests (111/112 passed), documentation tests, rustdoc, release build, CLI process and six component smokes, UAX 29, payload, extreme cursors, bounded cursor/command/session campaigns, runtime stress, release graphics tests and the ignored native round trip passed. actionlint and cargo-deny passed. Check hosted results for the exact submitted commit.
+- Next step is sequential review of #5 through #10 and this stack. Resolve E3, assistive text, IME, platform, performance, long-line and dependency evidence before adoption. Keep Phase 12 and automatic integration out of scope.
 
 ## Phase 10 handoff
 
