@@ -45,10 +45,12 @@ const P: Privacy = Privacy {
 struct Dir(PathBuf);
 impl Dir {
     fn new() -> Result<Self> {
+        Self::under(&std::env::temp_dir())
+    }
+    fn under(base: &Path) -> Result<Self> {
         let mut buf = [0; 16];
         getrandom::fill(&mut buf).map_err(|_| Error::Denied)?;
-        let p = fs::canonicalize(std::env::temp_dir())?
-            .join(format!("axiom-ws-{:032x}", u128::from_le_bytes(buf)));
+        let p = fs::canonicalize(base)?.join(format!("axiom-ws-{:032x}", u128::from_le_bytes(buf)));
         fs::create_dir(&p)?;
         #[cfg(unix)]
         {
@@ -397,11 +399,10 @@ fn unix_permissions_links_names_and_devices() -> Result<()> {
     symlink(&p, &link)?;
     assert!(revision(&link).is_err());
     // Keep sockaddr_un.sun_path within its native limit even on long runner temp paths.
-    let socket = fs::canonicalize("/tmp")?.join(tmp.0.file_name().ok_or(Error::Path)?);
+    let short = Dir::under(Path::new("/tmp"))?;
+    let socket = short.0.join("sock");
     let _listener = std::os::unix::net::UnixListener::bind(&socket)?;
-    let observed = revision(&socket);
-    fs::remove_file(&socket)?;
-    assert!(matches!(observed, Err(Error::Kind)));
+    assert!(matches!(revision(&socket), Err(Error::Kind)));
     let r = reg()?;
     let mut w = Workspace::new(&r, 4);
     let id = w.open(G, &p, None)?;
