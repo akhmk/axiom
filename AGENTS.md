@@ -2,7 +2,7 @@
 
 ## Before work
 
-- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 07 ends with headless command dispatch. No Phase 08 work without explicit authorization.
+- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 08 ends with document history. No Phase 09 work without explicit authorization.
 - Check the Phase 01 dependency and reviewed Phase 02 history against origin before branching. Keep stacked changes focused. Do not merge automatically.
 - Inspect Git status, diff, branch, upstream and relevant files. Preserve existing user changes, untracked files, settings and [license](LICENSE). Never reset, clean, overwrite unrelated work, rewrite published history or force-push. Stage explicit paths and review the staged diff. Confirm the intended repository before publishing. No secrets, personal paths or private data in commits.
 - Work on one testable milestone. State the invariant, failing scenario and acceptance test before implementation. Avoid opportunistic dependencies, broad rewrites and unrelated formatting.
@@ -30,6 +30,8 @@ Keep the [allocation and coverage probes](experiments/phase-05/README.md) in dis
 Read the [cursor contract](docs/engineering/CURSOR_ENGINE.md) before changing interaction state. Keep sets per view and validate both endpoints against the originating snapshot. Preserve anchor, primary identity and independent affinity. Use the buffer batch writer and prepare the resulting view before publication. Test adjacent replacements, new cluster seams, stale views and the independent flat model. Keep layout units out of logical scalar columns.
 
 Read the [command contract](docs/engineering/COMMANDS.md) before changing dispatch. Bind pending work to its originating session stamp. Keep authority and input origin host-owned. Revalidate at execution through the same route for keys, sequences and macros. Preserve argument-free replay, bounded history handoff and denial tests. Do not expose a writer, grant or root to external callers.
+
+Read the [history contract](docs/engineering/HISTORY.md) before changing publication or retention. Use one Timeline per live buffer. Test branching, CRLF seam inverses, monotonic versions, grants, all affected panes and the flat model. Keep maintenance and storage private to the host. Preserve damaged slots and require explicit protected storage. Checkpoint writes are separate from editing and file save.
 
 ## Verification and handoff
 

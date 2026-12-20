@@ -4,6 +4,8 @@
 
 ## Host contract
 
+For [document history](HISTORY.md), opt into Registry::with_history (55 definitions) and let Timeline own the writer and sessions. Route edits and traversal through that owner. The standalone registry retains 53 definitions and the Phase 07 receipt contract.
+
 One trusted host owns the writer and one Session per view. Share a read-only Registry. Supply the existing SelectionSet, the effective intersection of grants in Access and the host-authenticated Source. Default grants deny everything. Session owns selection and mode changes. Use remap with paired snapshots and the delta after another view writes. Discard the session when closing a view or switching principals. No command opens a file, runs a process, communicates with a service or changes another document.
 
 1. Resolve a static definition, check schema and bounded arguments. The host captures a Stamp containing the precise Version, view incarnation and state epoch. Only immediate trusted input uses dispatch with fresh state.

@@ -1,5 +1,11 @@
 # Running the Phase 04 tools
 
+## Phase 08 document history
+
+Build using the same optional buffer feature below. Run `axiom-bench history` for 100/1,000/10,000/100,000 independent one-byte groups on 10 KiB/100 KiB/1 MiB/10 MiB ASCII documents. Save the full AXIOM-HISTORY 1 stream and require a final passed status. The deadline is 600 seconds checked between samples and population steps. `smoke` limits scale to 100 groups. `stress` separately tests 100 groups on 100 MiB. `million` opts into one million groups on 10 KiB with elevated limits and potentially high resident memory. The million mode omits long jumps, full restore and disk writes. No network or user file inputs.
+
+Use the same component sampling rules as cursors. Timed creation includes dispatch. A branch sample inserts after undo. Enumeration counts ordered children. Group undo uses eight steps, multicursor uses 100 carets. Round trips verify length and position. The restore oracle independently builds the expected text and compares the graph and active document. Commit includes encoding, file writes, truncation and sync_all on two new disposable local temp files with synthetic contents only. Skip disk above 10 MiB. The retained row reports groups, estimated graph bytes and image bytes. Compact reports groups, explicit rebase ns, reserialization ns and resulting bytes, one observation each. Throughput counts commands, traversed groups or typed characters as appropriate. See [measurements and limitations](HISTORY.md).
+
 ## Phase 07 command measurements
 
 Run `cargo build --release --locked --offline -p axiom-bench --features buffer`, then `axiom-bench command` with optional `smoke` or `stress`. Save the full AXIOM-COMMAND 1 stream locally. Use the cursor sampler rules below and require final passed status. Deadline 120 seconds. Select 100 and 1,000 total registry entries by default, 100 for smoke, 10,000 for stress. Pad 53 real definitions with inert synthetic reservations. Labels ending in 100 report nanoseconds per batch of 100 calls. Throughput counts individual calls, whole sequences or inserted carets as appropriate.

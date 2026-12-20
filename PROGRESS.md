@@ -1,9 +1,19 @@
 # AXIOM • handoff, 2026-12-20
 
 
-**Phase 07 headless command dispatch implemented. Review the stack before integration. Phase 08 has not started.**
+**Phase 08 document history implemented for stacked review. File lifecycle and native recovery guarantees remain gated.**
 
-## Phase 07 handoff
+## Phase 08 handoff
+
+- The owner authorized Phase 08 while [PR #7](https://github.com/akhmk/axiom/pull/7) was open. Verified [hosted checks on b538eee](https://github.com/akhmk/axiom/actions/runs/50587180723) and its buffer and cursor ancestry. Main f49e131 lacks the prerequisites. Based `feature/phase-08-history-engine` on the command branch without merging.
+- 20b97f3 added the document owner, reversible groups, branch travel, view restoration and protected two-slot format. 9168acf bounded grouped capture work and added command, differential, fault, native file and probe coverage. 93e4a12 added history benchmarks and CI smoke. See [ADR 018](docs/adr/018.md) and [contract, measurements and reproduction](docs/engineering/HISTORY.md). No new workspace dependencies.
+- Local Windows x64 passed `cargo fmt --all -- --check`, locked offline workspace check (default, no default and all features), strict Clippy on all targets (default and all features), release builds, docs, dependency tree inspection, CLI help/version, three-launch validation and self-comparison. All four component smoke runs passed. Actionlint and cargo deny passed including advisories, bans, licenses and sources.
+- 4199b11 fixed a reproduced failure where adjacent edits cancelled after inverse seam merging. The regression covers a fully cancelled batch and a mixed batch. The CLI benchmark correctly refused to replace an existing report. Repeated with a fresh result path.
+- Rust 1.100.1 and 1.85.0 each passed 72 tests with `cargo test --workspace --locked --offline` and 73 with `--all-features`, including two documentation tests. Ran the separate release checks for Unicode, 128 MiB admission, 65,536 cursors and 10,000 generated histories each for buffer and cursor. New tests include two 256-case properties, replay against a flat model, invalid records, interrupted write and sync failures. Three bounded coverage runs completed without observed failures, the last with 10,429 inputs. No sanitizer run.
+- Completed standard, 100 MiB and million-group release workloads with synthetic inputs. Keep full checkpointing and deep navigation off the input path. Persistence is disabled by default. Explicit sync has no automatic loss bound. Host privacy enforcement, physical power-loss behavior, native platform qualification and controlled performance baselines remain open.
+- Verify hosted checks for the submitted head. Review #5, #6, #7 and this change in order. Recheck ancestry and retarget after parent integration. No automatic merge. Phase 09 requires separate authorization and E2 for native file guarantees.
+
+## Historical Phase 07 handoff
 
 - The owner authorized continuation while [PR #5](https://github.com/akhmk/axiom/pull/5) and [PR #6](https://github.com/akhmk/axiom/pull/6) were open. Both tips passed hosted validation, including [Phase 06 at d9beb24](https://github.com/akhmk/axiom/actions/runs/50514515520). Main f49e131 lacks those prerequisites. Stacked `feature/phase-07-command-engine` on d9beb24. No merge or history rewrite.
 - f167766 added 53 typed commands, grants, stamped plans, history receipts, replay, modes and input resolution. ba9f4db added the benchmark and CI smoke. 1c0b9f2 checks grants before key precedence and adds cancellable one-shot completion. See [contract, measurements and reproduction](docs/engineering/COMMANDS.md). No dependency or CLI change.
