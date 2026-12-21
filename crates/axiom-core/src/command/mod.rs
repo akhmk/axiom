@@ -253,6 +253,11 @@ pub struct Session<'r> {
     replay: replay::State,
 }
 impl<'r> Session<'r> {
+    /// Read presentation metadata from this session's registry. Check availability
+    /// separately and dispatch against a fresh stamp at activation.
+    pub fn definition(&self, id: &str) -> Result<&'static Definition, Failure> {
+        self.registry.lookup(id)
+    }
     pub(crate) fn stage(&self) -> Self {
         Self {
             registry: self.registry,

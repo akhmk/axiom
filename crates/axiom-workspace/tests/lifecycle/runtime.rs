@@ -225,3 +225,32 @@ fn authorization_overflow_and_persistence_failures() -> Test<()> {
     assert!(rt.shutdown(WAIT)?);
     Ok(())
 }
+
+#[test]
+fn asynchronous_save_as_binds_only_the_written_generation() -> Test<()> {
+    let dir = Dir::new()?;
+    let r = reg()?;
+    let mut rt = Runtime::new(Limits::compact())?;
+    let mut w = Workspace::new(&r, 12);
+    let id = w.new_document(G, 0)?;
+    let mut h = rt.host(&mut w, None)?;
+    edit(&mut h, id, 1, Arg::Text("first"), "editor.text.insert")?;
+    let path = dir.0.join("draft.txt");
+    h.save_as_new(G, id, tick(&h, id, 2)?, &path)?;
+    edit(&mut h, id, 3, Arg::Text(" second"), "editor.text.insert")?;
+    assert!(matches!(receipt(&mut h)?, Receipt::Saved(k,_) if k==id));
+    assert_eq!(fs::read(&path)?, b"first");
+    assert!(h.workspace().get(id)?.dirty());
+    assert_eq!(h.workspace().get(id)?.path(), Some(path.as_path()));
+    let other = dir.0.join("existing.txt");
+    fs::write(&other, b"unrelated")?;
+    if h.save_as_new(G, id, tick(&h, id, 101)?, &other).is_ok() {
+        assert!(receipt(&mut h).is_err())
+    }
+    assert_eq!(fs::read(other)?, b"unrelated");
+    assert_eq!(h.workspace().get(id)?.path(), Some(path.as_path()));
+    assert!(h.workspace().get(id)?.dirty());
+    drop(h);
+    assert!(rt.shutdown(WAIT)?);
+    Ok(())
+}
