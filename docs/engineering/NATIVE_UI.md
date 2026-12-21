@@ -11,10 +11,10 @@ Run `cargo run --release --locked --offline -p axiom-desktop` after provisioning
 |Create, open, add restricted folder|Ctrl+N, Ctrl+O, Ctrl+Shift+O or File. Folder membership does not start a scan.|
 |Save, Save As, close, quit|Ctrl+S, Ctrl+Shift+S, Ctrl+W, Ctrl+Q. On macOS use Command for the primary modifier.|
 |Navigate menus|F10 opens File. Left and right change menus. Arrows and Tab traverse enabled options. Enter or Space activates. Escape restores prior focus. Ctrl+Tab focuses the menu strip.|
-|Context|Right click over text or Shift+F10. Alt+click adds a cursor. Double-click the same checked position within 400 ms to select a word. Wheel or drag a visible thumb. Shift+wheel scrolls across the visible lines.|
+|Context|Right click over text or Shift+F10. Alt+click adds a cursor. Double-click the same checked position within 400 ms to select a word. Drag within text or Shift+click to extend the selection. Wheel or drag a visible thumb. Shift+wheel scrolls across the visible lines.|
 |Edit|Ctrl+A, C, X, V, Z and Shift+Z. Selection includes word, line and clear extra cursors. Standard editor Tab still inserts a tab.|
 |View|Zoom with Ctrl plus or minus. Toggle relative numbers and blink in View. Use `--steady` for static carets, F5 for device retry and F6 to cycle caret shape.|
-|Component review|Explicit developer option `--gallery` without a path. Type a component number. The mode dropdown switches between editable, read-only and disabled. Expand or collapse the tree, change density and navigate the generated rows. F10 opens Help. Production menu, notification, progress and dialog states also run in the synthetic probe.|
+|Component review|Explicit developer option `--gallery` without a path. Type a component number. The mode dropdown switches between editable, read-only and disabled. Expand or collapse the tree, change density and navigate unfiltered rows with arrows, Page Up/Down and Home/End. F10 opens Help. Production menu, notification, progress and dialog states also run in the synthetic probe.|
 
 ## Design
 
@@ -30,6 +30,8 @@ The [tokens](../../crates/axiom-desktop/src/tokens.rs) use sRGB and physical sna
 |Accent and focus, active and inactive ranges|#9CB8FE, #344F79, #343C49|
 |Success, warning, error|#83CFAC, #E1BD83, #FF9996|
 
+Use `--high-contrast` for black surfaces, white text, brighter rules and cyan focus. This is an explicit launch option. No OS preference detection. Relative luminance ratios from sRGB tokens before blending are 15.44 for text on paper, 6.38 for quiet on panel, 7.41 for muted on raised, 5.46 for focus on pressed, 7.76 for error on raised and 6.81 for text on selection. Default selection fill against paper is only 2.27. High contrast raises this to 3.55 with 5.92 for selected text. Keep actual readability and assistive review open.
+
 System UI families are Segoe UI, Helvetica Neue and DejaVu Sans with platform fallback. Logical sizes are 12 for small text and metrics, 13 body, 14 wordmark, 21 titles and 16 default editor monospace. Spacing steps are 2, 4, 6, 8, 12, 16, 24 and 32. Retain the Phase 11 Unicode shaper. Labels are English. Action labels and shortcuts have a shared lookup. Format strings, long translations, mirrored layouts and full bidirectional interaction still need localization work.
 
 ## Ownership and effects
@@ -38,8 +40,10 @@ System UI families are Segoe UI, Helvetica Neue and DejaVu Sans with platform fa
 - Header 38, status 26, gutter 54 and rails 10 logical units. Editor geometry is local to the inset. Subtract the origin for hit testing, add it for painting and IME. Clip glyphs with adjusted texture coordinates. Oversize rows stay uneditable. Thumb range horizontally uses visible line widths. The status uses one-based scalar positions. Cache exact dirty equality by current and saved versions and encoding for display. Invalidate on write receipt. Always check the actual document on close.
 - [Actions](../../crates/axiom-desktop/src/actions.rs) resolve typed control intents. Keyboard, pointer and assistive routes share the same host. Editor actions use current registry availability and fresh session stamps. Dialogs hide underlying targets. Cancel has initial focus. Presentation controls, platform choices and clipboard transfer stay private to the host. The one-line developer field uses a separate 64-byte core session. Its composition preview is provisional.
 - Open uses a cancellable runtime read and checks the originating version. A late cancelled result is discarded. Save As binds only after an ordered receipt. Only new destinations and the checked active path are supported. A changed generation prevents automatic close. Choosing a directory adds a restricted root without a file explorer. Native dialog and clipboard calls can block. General storage and permission failures need more specific recovery messages.
-- Copy joins non-empty selections with LF. Cut requires successful copy before deletion. Paste dispatches text insertion. No clipboard polling. The application imposes a 1 MiB limit after OS transfer for reads. See [threat review](../security/THREAT_MODEL.md).
-- AccessKit projects roles, labels, bounds, focus, disabled and selected states, shortcuts and live feedback. UI Automation and the macOS adapter are enabled. Unix AT-SPI is disabled pending [dependency review](DEPENDENCY_POLICY.md). No document text provider, complete assistive editing, high-contrast mode or screen-reader certification. Validation includes contrast, modal isolation, focus restoration and command equivalence. Windows automation exposed the editor, menus and status. This establishes only basic control discovery.
+- Copy joins non-empty selections with LF. Reject embedded NUL before handing text to the OS. Cut requires successful copy before deletion. Paste dispatches text insertion. No clipboard polling. The application imposes a 1 MiB limit after OS transfer for reads. See [threat review](../security/THREAT_MODEL.md).
+- The pointer uses `editor.selection.to` at validated grapheme boundaries. Keep the original anchor. Stop on release, focus loss, resize, keyboard or IME input, leaving the window, overlays or version mismatch. Skip targets outside the relevant control. No global capture or automatic edge scrolling. The field uses the drawn row and scrolled origin. Count bytes after replacement, hide the selected span during composition, and locate the candidate window at the field caret.
+- Notices distinguish information, success, warnings, errors and save failures. Errors persist until dismissed. Coalesce repeats and retain up to four pending errors. Save failure takes precedence over ordinary errors. Drop overflow at the tail. Do not replay stale success notices. The task cancel affordance takes the notification area during a load.
+- AccessKit projects roles, labels, bounds, focus, validation, disabled and selected states, shortcuts and live feedback. The [text bridge](../../crates/axiom-desktop/src/accessibility.rs) runs only for active clients after presentation. It exposes the visible logical rows, including horizontally clipped portions, and the primary selection when both ends are present. Count CRLF as one grapheme. Split word lengths above 255 for the wire format. Withhold text for disabled, over-budget, stale or unrepresentable frames, including any cluster over 255 bytes. Mixed-direction lines omit approximate horizontal metrics. No text mutation via accessibility payloads. UI Automation and the macOS adapter are enabled. Unix AT-SPI is disabled pending [dependency review](DEPENDENCY_POLICY.md).
 
 ## Verification
 
@@ -88,6 +92,41 @@ The local release component run gave the following microseconds, including proje
 |Progress|41.2|79.8|274.5|
 |Semantics|23.1|26.5|84.8|
 
-### Remaining evidence
+### Follow-up validation • 2026-12-21
 
-Repeat native file and directory selection, cancellation and Save As with an unlocked workstation. Validate clipboard ownership, IME composition, assistive reading, nested focus transitions and long translations per OS. The gallery is a limited review surface for input, toggles and tree rows. Rich validation, pointer drag selection, full localization and comprehensive pixel comparisons remain open. No approval for Phase 13 follows from a passing build.
+Windows 11 on the same laptop, release build from `81b4f9d`. The previous [five hosted checks](https://github.com/akhmk/axiom/actions/runs/50793179823) apply to `13d2ad2` only. The following observations are local.
+
+1. Launch with `--steady` in a test session. Use UI Automation restricted to the child window. Invoke Open, cancel, reopen a new temporary UTF-8 file containing ASCII and 日. Verify TextPattern.DocumentRange. Invoke Edit → Select entire document, reacquire the editor and verify TextPattern.GetSelection. Save As to a fresh sibling, compare all bytes, add the temporary folder, check the restricted access notice and quit. This passed with native Windows pickers. Earlier runs exposed ambiguous automation IDs and an event-only window. Match the process, dialog, control class and identifier together. Never automate by numeric ID alone.
+2. Capture synthetic frames twice with matching OS, fonts, DPI, backend and palette. Redirect each successful `--capture-probe` stdout to its own TSV. Review the reference visually, then use [compare-ui.ps1](../../benchmarks/compare-ui.ps1) with `-Reference old.tsv -Candidate new.tsv` in PowerShell 7.2+. Default is exact. Investigate differences before allowing any per-channel or changed-pixel tolerance. The five standard frames matched a fresh build of `13d2ad2` exactly. A four-frame capture was rejected. High contrast intentionally failed standard comparison and its five frames were reviewed separately. No reference promotion.
+3. The same isolated allocation fixture before and after label reuse recorded 5,800 → 0 allocations and 500 → 0 reallocations over 100 warm projections. Menu allocations fell from 9,889 to 1,303. Scrolling tree allocations were 37,799 → 35,034. Initial allocation requests rose from 201,883 to 202,555 bytes. Each type now has a borrowed-key lookup. The global 384-label limit remains. Reuse the status and gutter strings. These results exclude GPU work, OS callbacks and process residency.
+
+Release projection latency in µs, 1,000 observations per case. Concurrent system activity was uncontrolled. Visible text simulates an active adapter projection without OS delivery.
+
+|Case|Median|p95|p99|
+|---|---:|---:|---:|
+|Initialize|568.5|1107.9|1251.2|
+|Update|3.8|7.2|8.5|
+|Menu|8.5|12.9|14.2|
+|Modal|5.6|8.2|8.9|
+|Tree|110.3|175.7|512.8|
+|Focus|3.0|6.2|6.9|
+|Notice|2.9|5.0|5.1|
+|Progress|38.15|68.9|202|
+|Controls only|4.4|7.1|7.4|
+|Controls and visible text|59.9|93.1|139.7|
+
+An initial process series stopped after five good launches. The third candidate reached graphics loader completion but timed out before first present. Preserve the failure. No cause was established. In a new series with matched executable names in separate directories, six alternating pairs of `13d2ad2` and `81b4f9d` completed on 1 MiB with 120 interactions per launch. Median first present return was 637.20 → 637.13 ms, private peak 135.20 → 137.08 MiB, process CPU 890.63 → 929.69 ms, median shell preparation 46.45 → 32.50 µs and median per-run p95 input to present return 9.64 → 9.55 ms. These measurements predate the retry change. Do not infer an application launch or resident memory improvement. Median batch preparation increased 131.25 → 154.75 µs. Recheck GPU preparation and system variance.
+
+After bootstrap, while the window is drawable and waiting for its first present, the scheduler allows three additional redraw requests at successive delays of 250, 500 and 1,000 ms. These are a recovery bound, not a latency target. They cannot unblock a hung driver. Occlusion, suspension, backoff or a successful frame disarm the startup timer. An explicit restart resets the retry count.
+
+### Phase 12 scope review
+
+|Brief sections|Evidence and remaining work|
+|---|---|
+|1–8, 16–17|Single-document scope, [prior research](../research/COMPETITIVE_ANALYSIS.md), original line icons, wordmark and native chrome. Keep discoverable menus and shortcut hints without persistent tool panels. No approved logo.|
+|9–15, 18–24|Tokens, layout, native renderer, menu and button projections. Explicit contrast mode. Revisit small-screen localization and system theme following.|
+|25–36|Input, selection, tree paging, checked state, overlays, scroll, alerts and progress. The tree is a limited one-level gallery. Rich task progress, deeper hierarchies and broader recovery actions remain open.|
+|37–48|Real document, gutter, welcome screen, command routing, pointer and keyboard focus, async receipts and steady caret. No out-of-window drag capture.|
+|49–58|Visible text and native effects verified as above. Validate physical IME and screen readers per OS, clipboard ownership on isolated hosts, long translations and mirrored UI. No enterprise backend or AI dependency.|
+|59–68|Geometry, DPI, negative tests, allocation review, release timing, captures and native workflow. Physical Linux and macOS evidence, platform image references, power, 144 Hz, input-to-photon and budgets remain open.|
+|69–77|Private desktop interfaces, existing command schema, [security review](../security/THREAT_MODEL.md) and [handoff](../../PROGRESS.md). No Phase 13 approval.|
