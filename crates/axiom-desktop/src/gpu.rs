@@ -388,7 +388,19 @@ impl Gpu {
         config.present_mode = PresentMode::Fifo;
         config.desired_maximum_frame_latency = 2;
         let (device, q) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
-            memory_hints: MemoryHints::MemoryUsage,
+            // Intel UMA on Windows: a 1 MiB initial block fits the first atlas.
+            // Let wgpu allocate larger dedicated resources for growth as needed.
+            memory_hints: if cfg!(windows)
+                && info.backend == Backend::Vulkan
+                && info.vendor == 0x8086
+                && info.device_type == DeviceType::IntegratedGpu
+            {
+                MemoryHints::Manual {
+                    suballocated_device_memory_block_size: (1 << 20)..(8 << 20),
+                }
+            } else {
+                MemoryHints::MemoryUsage
+            },
             ..Default::default()
         }))
         .map_err(|_| Fault::Device)?;
