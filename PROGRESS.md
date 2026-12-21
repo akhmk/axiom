@@ -1,7 +1,15 @@
-# AXIOM • handoff, 2026-12-20
+# AXIOM • handoff, 2026-12-21
 
 
-**Phase 11 native renderer implemented for stacked review. E3 and Phase 12 readiness remain open.**
+**Phase 12 single-document interface is under review. E3 and Phase 13 readiness remain open.**
+
+## Phase 12 handoff
+
+- The owner authorized this phase on the Phase 11 stack. Base `90ffc47` passed all five [hosted checks](https://github.com/akhmk/axiom/actions/runs/50660880122). Keep the dependent PRs ordered. No automatic merge or Phase 13 work.
+- [ADR 022](docs/adr/022.md) and [native UI contract](docs/engineering/NATIVE_UI.md) cover shell ownership, design tokens, focus, command routing, user-initiated platform effects, access limits and benchmark details. Preserve dirty content and bind paths only after successful ordered receipts. Added modal isolation, stale-save, file identity, focus, scale, clipping and synthetic surface checks.
+- Windows 11, Rust 1.100.1, offline provisioned dependencies. Passed fmt, locked workspace check, both all-target Clippy configurations with warnings denied, default and all-feature tests, doctests, release build, actionlint 1.7.12 and cargo-deny 0.22.3. Default suite passed 121 with nine opt-ins. Ran all nine separately in release, including Unicode 18, bounded fuzz campaigns, native round trip and shell benchmark. See [test source](crates/axiom-desktop/src/ui_tests.rs).
+- Inspected synthetic GPU readbacks on Intel UHD Vulkan at 150%. Windows UI Automation exposed the control tree. Desktop lock prevented interactive OS dialog and assistive verification. No approved logo supplied. Xvfb clipboard exercise is isolated from user clipboards. Unix AT-SPI remains off pending dependency review. Native macOS and Linux hardware, cross-platform IME, full assistive text access, budgets and idle/power evidence remain open.
+- Two six-pair series exposed repeated full-text comparisons after undo. Cache their presentation result by version, invalidate on save. Second series median first return 1.47 s, private peak 114.4 MiB and input-to-return p95 9.46 ms. Review CPU, loader variance and remaining UI allocations. Raw samples and failed experiments stay outside Git. Verify hosted results against the current PR head before acceptance.
 
 ## Phase 11 handoff
 

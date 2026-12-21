@@ -1254,7 +1254,9 @@ impl Shell {
                 "Saved"
             }
         );
-        if state.welcome {
+        if let Some(progress) = &self.progress {
+            self.status = progress.clone()
+        } else if state.welcome {
             self.status = "Ready".into()
         } else if state.gallery {
             self.status = "Component review".into()
@@ -1263,12 +1265,18 @@ impl Shell {
                 "{}:{}  ·  {}",
                 pos.line.0 + 1,
                 pos.column.0 + 1,
-                if dirty { "Modified" } else { enc }
+                if e.host.busy() {
+                    "Saving…"
+                } else if dirty {
+                    "Modified"
+                } else if d.path().is_none() {
+                    "Untitled"
+                } else {
+                    enc
+                }
             )
         }
-        if !state.gallery && !state.welcome && d.path().is_none() && !dirty && !e.host.busy() {
-            self.status.push_str(" • new")
-        }
+
         let mut b = Builder {
             out: self,
             layout,

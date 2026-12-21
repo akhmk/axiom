@@ -4,6 +4,7 @@ Likelihood and impact H/M/L are ordinal estimates before mitigations, not measur
 
 |Risk|Likelihood / impact|Lead and dependency|Mitigation|Verification or stop signal|
 |---|---|---|---|---|
+|★ Misrouted native action or data loss|M/H|Desktop, ADR 022|Isolate modal focus, validate the action and generation, create only fresh Save As destinations, avoid clipboard polling.|Stop on ambient clipboard reads, stale close, hidden activation, inaccessible choices or unbounded OS latency.|
 |★ Inaccurate hit map or device loss|M/H|Desktop, ADR 021|Reject stale projections and oversized paragraphs. Retain CPU ownership through bounded retries.|Stop adoption on lost edits, inaccessible text, driver failure, or repeated startup and memory overruns. Require E3.|
 |Unresponsive worker or late durable completion|M/H|Host, M2f, ADR 020|Reserve capacity, limit scopes, validate stamped replies and drain the ordered writer.|Block unattended use on ambiguous effects, abandoned receipts or failure to preserve recovery. Measure long OS waits and capture spikes.|
 |Local replacement and recovery|M/H|Storage, host policy and ADR 019|Restrict to approved local paths and private keyed slots. Revalidate before effects. Expose uncertainty.|Stop unattended writes on unverifiable ACLs, hostile paths, replacement mismatch or lost leases. Repeat native crash schedules.|

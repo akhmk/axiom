@@ -356,7 +356,7 @@ impl App<'_, '_> {
                     self.begin_load(self.run.fixture.clone().ok_or("fixture")?, Source::Keyboard)?
                 }
                 19 => {
-                    if self.shell.progress.is_none()
+                    if self.shell.progress.as_deref() != Some(self.shell.status.as_str())
                         || self.shell.items.iter().all(|i| i.action != Act::Stop)
                     {
                         return Err("missing progress".into());

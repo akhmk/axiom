@@ -1,5 +1,7 @@
 # Product requirement coverage
 
+[Phase 12](../engineering/NATIVE_UI.md) covers parts of PRD 01–04, 07 and 16 under ADR 022. Desktop owns modal, clipboard, menu and accessibility actions. Workspace owns identity and durable save receipts. Check modal isolation, keyboard routing, synthetic native round trip, restricted folder access and saved-generation races. E3, assistive coverage and budgets remain open.
+
 Phase 04 [measurement infrastructure](../engineering/BENCHMARKING.md) exercises only CLI launch, held CLI resources and developer tooling. It does not satisfy editor product budgets, interactive readiness, text correctness or E1–E4.
 
 [PRD](../product/PRD.md) IDs and milestones remain authoritative. ADR numbers refer to the [decision register](../adr/README.md). Acceptance summaries below supplement full original thresholds. Stages after M2 indicate planned delivery, not current implementation. E1–E4 are [validation gates](TESTING_STRATEGY.md). Each entry requires review before implementation.

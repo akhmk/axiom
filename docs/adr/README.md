@@ -25,3 +25,4 @@ Recorded 2026-12-19. Accepted means a design invariant selected for this proposa
 |[019](019.md)|Local storage adapter and crash recovery|Phase 09 implementation for review|
 |[020](020.md)|Bounded host work and storage ordering|Phase 10 implementation for review|
 |[021](021.md)|Native viewport and GPU presenter|Phase 11 implementation for review, E3 open|
+|[022](022.md)|Native controls and platform effects|Phase 12 implementation for review, E3 open|

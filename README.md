@@ -4,7 +4,7 @@ AXIOM is an early-stage native, local-first development environment. The [headle
 
 The [local workspace](docs/engineering/WORKSPACE.md) and [bounded runtime](docs/engineering/RUNTIME.md) support background file operations, checked command results and protected session checkpoints in a trusted headless host.
 
-The [native desktop harness](docs/engineering/RENDERING.md) opens a single explicit file. Use `cargo run --locked --release -p axiom-desktop -- --probe` for a disposable round trip, or replace `--probe` with a trusted local file path. Saving replaces that file under the [basic metadata policy](docs/engineering/WORKSPACE.md). Use copies for evaluation. No automatic recovery in this harness.
+Run `cargo run --release --locked -p axiom-desktop` for the [single-document UI](docs/engineering/NATIVE_UI.md). Append `-- --probe` for a disposable [native round trip](docs/engineering/RENDERING.md) or `-- path/to/copy` for a trusted test file. Saving replaces the active file under the [basic metadata policy](docs/engineering/WORKSPACE.md). No automatic recovery in this harness.
 
 ## Build and run
 
