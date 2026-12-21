@@ -133,6 +133,16 @@ fn keyboard_and_pointer_use_current_commands() -> Result<()> {
         a.pointer_event(false, true, true)?;
         a.pointer_event(false, true, false)?;
         assert_eq!(a.editor.state()?.0.chunks().collect::<String>(), "a");
+        project(a)?;
+        a.motion(a.shell.editor.0 + a.view.margin(), a.shell.editor.1 + 1.)?;
+        for _ in 0..2 {
+            a.pointer_event(false, true, true)?;
+            a.pointer_event(false, true, false)?;
+        }
+        assert_eq!(
+            a.editor.state()?.1.primary().selection.range(),
+            axiom_core::Byte(0)..axiom_core::Byte(1)
+        );
         a.ui.notify("Conflict", true);
         a.ui.notify("Saved", false);
         assert_eq!(a.ui.notice.as_ref().map(|n| n.text), Some("Conflict"));
@@ -156,6 +166,30 @@ fn bounded_gallery_reuses_selection_commands() -> Result<()> {
         a.filter("editor.text.insert", Some("日"))?;
         a.filter("editor.text.insert", Some("\n"))?;
         assert_eq!(a.shell.query, "日");
+        use crate::ui::EntryMode;
+        a.activate(Act::Menu(Menu::FieldMode), Source::Keyboard)?;
+        project(a)?;
+        a.route(Key::Named(K::ArrowDown), None)?;
+        a.route(Key::Named(K::Enter), None)?;
+        assert_eq!(a.ui.field_mode, EntryMode::ReadOnly);
+        a.filter("editor.selection.select_all", None)?;
+        a.filter("editor.text.delete", None)?;
+        assert_eq!(a.shell.query, "日");
+        project(a)?;
+        let tree = a.shell.tree(&a.ui);
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(id, n)| *id == node_id(Act::Filter) && n.is_read_only())
+        );
+        a.activate(Act::Mode(EntryMode::Disabled), Source::Keyboard)?;
+        project(a)?;
+        assert_ne!(
+            a.shell.cycle(Some(Act::Menu(Menu::FieldMode)), false),
+            Some(Act::Filter)
+        );
+        a.assist(node_id(Act::Filter), accesskit::Action::Focus)?;
+        assert_ne!(a.ui.focus, Some(Act::Filter));
         assert!(a.editor.state()?.0.is_empty());
         Ok(())
     })

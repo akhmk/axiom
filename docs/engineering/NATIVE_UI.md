@@ -11,10 +11,10 @@ Run `cargo run --release --locked --offline -p axiom-desktop` after provisioning
 |Create, open, add restricted folder|Ctrl+N, Ctrl+O, Ctrl+Shift+O or File. Folder membership does not start a scan.|
 |Save, Save As, close, quit|Ctrl+S, Ctrl+Shift+S, Ctrl+W, Ctrl+Q. On macOS use Command for the primary modifier.|
 |Navigate menus|F10 opens File. Left and right change menus. Arrows and Tab traverse enabled options. Enter or Space activates. Escape restores prior focus. Ctrl+Tab focuses the menu strip.|
-|Context|Right click over text or Shift+F10. Alt+click adds a cursor. Wheel or drag a visible thumb. Shift+wheel scrolls across the visible lines.|
+|Context|Right click over text or Shift+F10. Alt+click adds a cursor. Double-click the same checked position within 400 ms to select a word. Wheel or drag a visible thumb. Shift+wheel scrolls across the visible lines.|
 |Edit|Ctrl+A, C, X, V, Z and Shift+Z. Selection includes word, line and clear extra cursors. Standard editor Tab still inserts a tab.|
 |View|Zoom with Ctrl plus or minus. Toggle relative numbers and blink in View. Use `--steady` for static carets, F5 for device retry and F6 to cycle caret shape.|
-|Component review|Explicit developer option `--gallery` without a path. Type a component number, expand or collapse, change density and navigate the generated rows. F10 opens Help. Production menu, notification, progress and dialog states also run in the synthetic probe.|
+|Component review|Explicit developer option `--gallery` without a path. Type a component number. The mode dropdown switches between editable, read-only and disabled. Expand or collapse the tree, change density and navigate the generated rows. F10 opens Help. Production menu, notification, progress and dialog states also run in the synthetic probe.|
 
 ## Design
 
@@ -66,7 +66,9 @@ Repeated dirty comparisons after undo scanned equal content on each UI projectio
 |Acquisition p95, ms|8.42|8.12|
 |Input to present return p95, ms|9.29|9.46|
 
-The wider startup spread includes 584–1893 ms in the baseline Vulkan loader and 682–1452 ms in the UI series, overlapping window work. The extra text and controls increase layout and batch work. CPU and startup regressions above 5% remain open for controlled profiling. Keep the 300 ms cold, 80 MB idle, 8 ms p95 and 144 Hz targets open. No comparable idle or power series was collected here.
+The wider startup spread includes 584–1893 ms in the baseline Vulkan loader and 682–1452 ms in the UI series, overlapping window work. The extra text and controls increase layout and batch work. CPU and startup regressions above 5% remain open for controlled profiling. Keep the 300 ms cold, 80 MB idle, 8 ms p95 and 144 Hz targets open. A separate steady-caret idle sample on a 10 KiB fixture took 21 process counter readings after an 8 s settling delay. CPU advanced 78.125 ms over 30.244 s, about 0.26% of one core. End private memory was 105.4 MiB and working set 170.6 MiB. This locked-session sample excludes power and foreground idle acceptance.
+
+All 13 `benchmarks/render.ps1 -Stress` cases passed on the status-fix build, including 100 MiB, long lines, dense glyphs, 512 selections and three completed scans and checkpoints in the busy workload. The 100 MiB case reported 89.3 µs p95 input processing and 1092.6 µs p95 shell preparation. Do not compare the capture probe to these ordinary runs.
 
 Run `cargo test --release --locked -p axiom-desktop ui_projection_benchmark -- --ignored --nocapture` for 1,000 observations per component using the Phase 04 statistics implementation. Preserve raw samples outside Git. The initial shell projection excludes process startup, discovery and presentation.
 
@@ -88,4 +90,4 @@ The local release component run gave the following microseconds, including proje
 
 ### Remaining evidence
 
-Repeat native file and directory selection, cancellation and Save As with an unlocked workstation. Validate clipboard ownership, IME composition, assistive reading, nested focus transitions and long translations per OS. The gallery is a limited review surface for input, toggles and tree rows. General dropdowns, read-only field variants, rich validation, pointer drag selection, full localization and comprehensive pixel comparisons remain open. No approval for Phase 13 follows from a passing build.
+Repeat native file and directory selection, cancellation and Save As with an unlocked workstation. Validate clipboard ownership, IME composition, assistive reading, nested focus transitions and long translations per OS. The gallery is a limited review surface for input, toggles and tree rows. Rich validation, pointer drag selection, full localization and comprehensive pixel comparisons remain open. No approval for Phase 13 follows from a passing build.

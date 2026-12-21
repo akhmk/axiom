@@ -2,7 +2,7 @@
 use crate::{
     Result,
     editor::LOCAL,
-    ui::{Act, Menu as Group, Overlay, node_id},
+    ui::{Act, EntryMode, Menu as Group, Overlay, node_id},
     window::App,
 };
 use Act::*;
@@ -41,6 +41,9 @@ impl<'r> Field<'r> {
 }
 impl App<'_, '_> {
     pub fn filter(&mut self, id: &str, s: Option<&str>) -> Result<()> {
+        if !self.ui.field_mode.permits(id) {
+            return Ok(());
+        }
         let f = self.field.as_mut().ok_or("no field")?;
         if s.is_some_and(|t| {
             t.len() + f.buffer.view().len_bytes() > 64 || t.chars().any(char::is_control)
@@ -246,13 +249,17 @@ impl App<'_, '_> {
         self.request()
     }
     fn allowed(&self, a: Act) -> bool {
+        if a == Filter && self.ui.field_mode == EntryMode::Disabled {
+            return false;
+        }
         a.enabled(&self.editor, self.loading.is_some())
             && !(self.ui.welcome && a.requires_document())
             && !(self.ui.gallery
                 && matches!(
                     a,
-                    Menu(_)
-                        | New
+                    Menu(
+                        Group::File | Group::Edit | Group::Selection | Group::View | Group::Context
+                    ) | New
                         | Open
                         | Save
                         | SaveAs
@@ -362,6 +369,10 @@ impl App<'_, '_> {
             Numbers => self.ui.relative = !self.ui.relative,
             Editor => self.ui.focus = None,
             Filter => self.ui.focus = Some(Filter),
+            Mode(m) => {
+                self.ui.field_mode = m;
+                self.ui.focus = Some(Menu(Group::FieldMode))
+            }
             Expand => {
                 self.ui.outline.expanded = !self.ui.outline.expanded;
                 self.ui.focus = Some(a)
@@ -430,7 +441,7 @@ impl App<'_, '_> {
             return Ok(());
         }
         if let Some(Overlay::Popup(m, ..)) = self.ui.overlay {
-            if matches!(named, Some(K::ArrowLeft | K::ArrowRight)) {
+            if !self.ui.gallery && matches!(named, Some(K::ArrowLeft | K::ArrowRight)) {
                 let groups = [
                     Group::File,
                     Group::Edit,
@@ -460,6 +471,9 @@ impl App<'_, '_> {
                     .filter(|_| cmd)
                     .and_then(|s| Act::shortcut_action(s, shift))
                 {
+                    if a != Copy && self.ui.field_mode != EntryMode::Editable {
+                        return Ok(());
+                    }
                     if self.clipboard.is_none() {
                         self.clipboard = Some(arboard::Clipboard::new()?)
                     }
@@ -620,7 +634,22 @@ impl App<'_, '_> {
                 Editor => {
                     self.ui.focus = None;
                     let r = self.shell.editor;
-                    self.click(x - r.0, y - r.1, self.mods.alt_key())?
+                    self.click(x - r.0, y - r.1, self.mods.alt_key())?;
+                    let (s, v) = self.editor.state()?;
+                    let at = v.primary().selection.head.byte;
+                    let now = Instant::now();
+                    if self.mods.alt_key() {
+                        self.ui.last_click = None
+                    } else if self.ui.last_click.is_some_and(|(time, base, byte)| {
+                        base == s.version()
+                            && byte == at
+                            && now.duration_since(time).as_millis() <= 400
+                    }) {
+                        self.ui.last_click = None;
+                        self.activate(Word, Source::Pointer)?
+                    } else {
+                        self.ui.last_click = Some((now, s.version(), at))
+                    }
                 }
                 Vertical => self.ui.drag = Some((a, y, self.shell.vertical)),
                 Horizontal => self.ui.drag = Some((a, x, self.shell.horizontal)),

@@ -19,6 +19,25 @@ pub enum Menu {
     View,
     Help,
     Context,
+    FieldMode,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EntryMode {
+    #[default]
+    Editable,
+    ReadOnly,
+    Disabled,
+}
+impl EntryMode {
+    pub fn permits(self, id: &str) -> bool {
+        match self {
+            Self::Editable => true,
+            Self::ReadOnly => {
+                id.starts_with("editor.cursor.") || id.starts_with("editor.selection.")
+            }
+            Self::Disabled => false,
+        }
+    }
 }
 use self::Menu::*;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -55,6 +74,7 @@ pub enum Act {
     Expand,
     Choose(usize),
     Density(bool),
+    Mode(EntryMode),
     Dismiss,
 }
 use Act::*;
@@ -74,6 +94,11 @@ impl Act {
             Selection => &[All, Word, Line, Clear],
             View => &[ZoomIn, ZoomOut, Numbers, Blink],
             Help => &[About],
+            FieldMode => &[
+                Mode(EntryMode::Editable),
+                Mode(EntryMode::ReadOnly),
+                Mode(EntryMode::Disabled),
+            ],
         }
     }
     pub fn command(self) -> Option<&'static str> {
@@ -147,6 +172,7 @@ impl Act {
                 View => "View",
                 Help => "Help",
                 Context => "Editor actions",
+                FieldMode => "Input mode",
             },
             New => "New file",
             Open => "Open file…",
@@ -175,6 +201,9 @@ impl Act {
             Vertical => "Vertical scroll",
             Horizontal => "Horizontal scroll",
             Filter => "Filter components",
+            Mode(EntryMode::Editable) => "Editable",
+            Mode(EntryMode::ReadOnly) => "Read only",
+            Mode(EntryMode::Disabled) => "Disabled",
             Expand => "Components",
             Choose(_) => "Item",
             Density(true) => "Compact",
@@ -294,6 +323,8 @@ pub struct Notice {
 }
 #[derive(Default)]
 pub struct State {
+    pub field_mode: EntryMode,
+    pub last_click: Option<(Instant, axiom_core::Version, axiom_core::Byte)>,
     pub tooltip_visible: bool,
     pub overlay: Option<Overlay>,
     pub focus: Option<Act>,
@@ -488,6 +519,9 @@ impl Shell {
                 n.set_selected(i == state.outline.selected)
             }
             if item.action == Filter {
+                if state.field_mode == EntryMode::ReadOnly {
+                    n.set_read_only()
+                }
                 n.set_value(self.query.clone())
             }
             if !item.action.shortcut().is_empty() {
@@ -542,6 +576,10 @@ pub fn node_id(a: Act) -> NodeId {
             Menu(View),
             Menu(Help),
             Menu(Context),
+            Menu(FieldMode),
+            Mode(EntryMode::Editable),
+            Mode(EntryMode::ReadOnly),
+            Mode(EntryMode::Disabled),
             New,
             Open,
             Folder,
@@ -653,8 +691,9 @@ impl Builder<'_, '_, '_> {
     }
     fn button(&mut self, a: Act, r: Rect, style: Style, role: Role, custom: Option<&str>) {
         let z = self.out.scale;
-        let enabled =
-            a.enabled(self.doc, self.loading) && !(self.state.welcome && a.requires_document());
+        let enabled = a.enabled(self.doc, self.loading)
+            && !(self.state.welcome && a.requires_document())
+            && !(a == Filter && self.state.field_mode == EntryMode::Disabled);
         let label = custom.unwrap_or_else(|| a.label());
         let hover = self.state.hover == Some(a);
         let focused = self.state.focus == Some(a);
@@ -697,6 +736,7 @@ impl Builder<'_, '_, '_> {
             Blink => Some(self.out.blink),
             Numbers => Some(self.state.relative),
             Density(c) => Some(c == self.state.outline.compact),
+            Mode(m) => Some(m == self.state.field_mode),
             _ => None,
         };
         let list = matches!(role, Role::MenuItem | Role::TreeItem | Role::ListBoxOption);
@@ -947,12 +987,23 @@ impl Builder<'_, '_, '_> {
             TEXT,
             0.,
         );
-        let input = Rect(x, y + 40. * z, width, 32. * z);
+        let input = Rect(x, y + 40. * z, width - 124. * z, 32. * z);
+        let choice = format!("{}   ▾", Mode(self.state.field_mode).label());
+        self.button(
+            Menu(FieldMode),
+            Rect(x + width - 116. * z, input.1, 116. * z, input.3),
+            Style::Secondary,
+            Role::Button,
+            Some(&choice),
+        );
         let value = self.out.query.clone();
         self.button(Filter, input, Style::Secondary, Role::TextInput, None);
         let active = self.state.focus == Some(Filter);
         let mut shown = value.clone();
-        if active && !self.out.composition.is_empty() {
+        if active
+            && self.state.field_mode == EntryMode::Editable
+            && !self.out.composition.is_empty()
+        {
             shown.insert_str(self.out.head, &self.out.composition)
         }
         let box_ = input.inset(6. * z);
@@ -960,12 +1011,16 @@ impl Builder<'_, '_, '_> {
         self.text(
             box_,
             if placeholder {
-                "Filter by component number"
+                "Component number"
             } else {
                 &shown
             },
             Type::Body,
-            if placeholder { QUIET } else { TEXT },
+            if placeholder || self.state.field_mode == EntryMode::Disabled {
+                QUIET
+            } else {
+                TEXT
+            },
             0.,
         );
         if active {
