@@ -1,4 +1,5 @@
 //! Native event-loop owner. Only dirty views, OS damage and due timers request frames.
+use crate::ui::locale::Msg;
 use crate::{
     Result,
     editor::Editor,
@@ -27,6 +28,44 @@ use crate::{
     ui::{Act, Overlay, Severity, Shell, State},
 };
 use axiom_core::command::Source;
+/// Preserve text, AltGr, dead keys and ASCII layout shortcuts. When the active
+/// layout produces a non-Latin letter, resolve only known Ctrl/Cmd shortcuts.
+pub(crate) fn shortcut_key(
+    key: Key,
+    physical: winit::keyboard::PhysicalKey,
+    mods: ModifiersState,
+) -> Key {
+    use winit::keyboard::{KeyCode::*, PhysicalKey};
+    let command = if cfg!(target_os = "macos") {
+        mods.super_key()
+    } else {
+        mods.control_key()
+    };
+    if !command
+        || mods.alt_key()
+        || !matches!(&key, Key::Character(s) if !s.is_ascii() && s.chars().count()==1 && s.chars().all(char::is_alphabetic))
+    {
+        return key;
+    }
+    let PhysicalKey::Code(code) = physical else {
+        return key;
+    };
+    let letter = match code {
+        KeyA => "a",
+        KeyC => "c",
+        KeyN => "n",
+        KeyO => "o",
+        KeyQ => "q",
+        KeyS => "s",
+        KeyV => "v",
+        KeyW => "w",
+        KeyX => "x",
+        KeyY => "y",
+        KeyZ => "z",
+        _ => return key,
+    };
+    Key::Character(letter.into())
+}
 #[derive(Default)]
 struct Schedule {
     pending: bool,
@@ -172,7 +211,7 @@ impl<'a, 'r> App<'a, 'r> {
     fn status(&self, note: &str) {
         if let Some(w) = &self.window {
             let dirty = if self.editor.dirty() {
-                " • unsaved"
+                self.shell.language.text(Msg::Unsaved)
             } else {
                 ""
             };
@@ -201,7 +240,7 @@ impl<'a, 'r> App<'a, 'r> {
                 )
                 .is_err()
         {
-            self.status("Unsupported viewport");
+            self.status(self.shell.language.text(Msg::Viewport));
             return;
         }
         self.schedule.invalid_size = false;
@@ -213,7 +252,7 @@ impl<'a, 'r> App<'a, 'r> {
         self.blink = true;
         self.next = Instant::now() + BLINK;
         self.status(if self.editor.host.busy() {
-            "Saving…"
+            self.shell.language.text(Msg::Saving)
         } else {
             ""
         });
@@ -470,7 +509,7 @@ impl<'a, 'r> App<'a, 'r> {
                 self.run.expect_loss = false;
                 return;
             }
-            self.status("Graphics unavailable • F5 retry • Ctrl/Cmd+S save");
+            self.status(self.shell.language.text(Msg::Graphics));
             if self.run.active() || !self.editor.dirty() && self.schedule.paused && first {
                 self.failed = true;
                 el.exit()
@@ -495,7 +534,7 @@ impl<'a, 'r> App<'a, 'r> {
                 if self.loading.is_some() {
                     self.activate(Act::Stop, Source::Keyboard)?
                 } else if self.editor.host.busy() {
-                    self.status("Waiting for storage")
+                    self.status(self.shell.language.text(Msg::Waiting))
                 } else if !matches!(self.ui.overlay, Some(Overlay::Confirm(_))) {
                     self.activate(Act::Quit, Source::Keyboard)?
                 }
@@ -542,9 +581,10 @@ impl<'a, 'r> App<'a, 'r> {
                 event: k,
                 is_synthetic: false,
                 ..
-            } if k.state == ElementState::Pressed => {
-                self.route(k.logical_key, k.text.as_deref())?
-            }
+            } if k.state == ElementState::Pressed => self.route(
+                shortcut_key(k.logical_key, k.physical_key, self.mods),
+                k.text.as_deref(),
+            )?,
             WindowEvent::CursorMoved { position, .. } => {
                 if !self.schedule.ready() {
                     self.ui.selecting = None;
@@ -607,7 +647,8 @@ impl ApplicationHandler<accesskit_winit::Event> for App<'_, '_> {
             accesskit_winit::WindowEvent::ActionRequested(req)
                 if self.schedule.ready() && self.assist(req.target, req.action).is_err() =>
             {
-                self.ui.notify("Action unavailable", Severity::Error);
+                self.ui
+                    .notify(self.shell.language.text(Msg::Unavailable), Severity::Error);
                 self.request()
             }
             _ => {}
@@ -672,10 +713,8 @@ impl ApplicationHandler<accesskit_winit::Event> for App<'_, '_> {
                     self.failed = true;
                     el.exit()
                 }
-                self.ui.notify(
-                    "Action blocked • check access or file state",
-                    Severity::Error,
-                );
+                self.ui
+                    .notify(self.shell.language.text(Msg::Blocked), Severity::Error);
                 self.request()
             }
         }
@@ -692,7 +731,7 @@ impl ApplicationHandler<accesskit_winit::Event> for App<'_, '_> {
                 && self.poll_load().is_err()
             {
                 self.ui
-                    .notify("Open failed • current file retained", Severity::Error);
+                    .notify(self.shell.language.text(Msg::OpenFailed), Severity::Error);
                 self.request()
             }
             if self.loading.is_some() {
@@ -759,14 +798,14 @@ impl ApplicationHandler<accesskit_winit::Event> for App<'_, '_> {
                 Err(e) => {
                     self.after_save = None;
                     self.ui.notify(
-                        "Save failed • check file and permissions",
+                        self.shell.language.text(Msg::SaveFailed),
                         Severity::SaveFailure,
                     );
                     self.request();
                     if self.run.active() {
                         eprintln!("storage failure {e}")
                     }
-                    self.status("Save failed • check disk");
+                    self.status(self.shell.language.text(Msg::Disk));
                     if self.run.active() {
                         self.failed = true;
                         el.exit()
@@ -778,13 +817,18 @@ impl ApplicationHandler<accesskit_winit::Event> for App<'_, '_> {
                     self.request();
                     if !self.run.active() {
                         if self.editor.dirty() {
-                            self.ui.notify("Saved earlier version", Severity::Warning)
+                            self.ui
+                                .notify(self.shell.language.text(Msg::Earlier), Severity::Warning)
                         } else {
-                            self.ui.notify("File saved", Severity::Success)
+                            self.ui
+                                .notify(self.shell.language.text(Msg::Success), Severity::Success)
                         }
                         if let Some((action, source)) = self.after_save.take() {
                             if !self.editor.dirty() && self.activate(action, source).is_err() {
-                                self.ui.notify("Action unavailable", Severity::Error)
+                                self.ui.notify(
+                                    self.shell.language.text(Msg::Unavailable),
+                                    Severity::Error,
+                                )
                             }
                         }
                     }

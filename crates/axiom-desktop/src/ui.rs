@@ -1,4 +1,6 @@
 //! Foreground-only interaction state. Controls carry typed actions, never grants.
+#[path = "locale.rs"]
+pub mod locale;
 use crate::{
     editor::Editor as Document,
     layout::{Frame, Layout, Row, Viewport},
@@ -9,6 +11,7 @@ use accesskit::{Action as Assist, Node, NodeId, Rect as Bounds, Role, Tree, Tree
 use axiom_core::command::Source;
 use axiom_workspace::{Encoding, ViewId};
 use cosmic_text::Wrap;
+use locale::{Language, Msg};
 use std::{borrow::Cow, collections::HashMap, fmt::Write, rc::Rc, time::Instant};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -162,54 +165,54 @@ impl Act {
             _ => true,
         }
     }
-    pub fn label(self) -> &'static str {
-        match self {
-            Editor => "Editor",
+    pub fn label(self, language: Language) -> &'static str {
+        language.text(match self {
+            Editor => Msg::Editor,
             Menu(m) => match m {
-                File => "File",
-                Edit => "Edit",
-                Selection => "Selection",
-                View => "View",
-                Help => "Help",
-                Context => "Editor actions",
-                FieldMode => "Input mode",
+                File => Msg::File,
+                Edit => Msg::Edit,
+                Selection => Msg::Selection,
+                View => Msg::View,
+                Help => Msg::Help,
+                Context => Msg::Context,
+                FieldMode => Msg::FieldMode,
             },
-            New => "New file",
-            Open => "Open file…",
-            Folder => "Open folder…",
-            Save => "Save",
-            SaveAs => "Save as…",
-            Close => "Close file",
-            Quit => "Quit",
-            Undo => "Undo",
-            Redo => "Redo",
-            Copy => "Copy",
-            Cut => "Cut",
-            Paste => "Paste",
-            All => "Select all",
-            Word => "Select word",
-            Line => "Select line",
-            Clear => "Clear extra cursors",
-            ZoomIn => "Zoom in",
-            ZoomOut => "Zoom out",
-            Blink => "Blink caret",
-            Numbers => "Relative numbers",
-            About => "About AXIOM",
-            Cancel => "Cancel",
-            Discard => "Discard changes",
-            Stop => "Cancel task",
-            Vertical => "Vertical scroll",
-            Horizontal => "Horizontal scroll",
-            Filter => "Filter components",
-            Mode(EntryMode::Editable) => "Editable",
-            Mode(EntryMode::ReadOnly) => "Read only",
-            Mode(EntryMode::Disabled) => "Disabled",
-            Expand => "Components",
-            Choose(_) => "Item",
-            Density(true) => "Compact",
-            Density(false) => "Balanced",
-            Dismiss => "Dismiss",
-        }
+            New => Msg::New,
+            Open => Msg::Open,
+            Folder => Msg::Folder,
+            Save => Msg::Save,
+            SaveAs => Msg::SaveAs,
+            Close => Msg::Close,
+            Quit => Msg::Quit,
+            Undo => Msg::Undo,
+            Redo => Msg::Redo,
+            Copy => Msg::Copy,
+            Cut => Msg::Cut,
+            Paste => Msg::Paste,
+            All => Msg::All,
+            Word => Msg::Word,
+            Line => Msg::Line,
+            Clear => Msg::Clear,
+            ZoomIn => Msg::ZoomIn,
+            ZoomOut => Msg::ZoomOut,
+            Blink => Msg::Blink,
+            Numbers => Msg::Numbers,
+            About => Msg::About,
+            Cancel => Msg::Cancel,
+            Discard => Msg::Discard,
+            Stop => Msg::Stop,
+            Vertical => Msg::Vertical,
+            Horizontal => Msg::Horizontal,
+            Filter => Msg::Filter,
+            Mode(EntryMode::Editable) => Msg::Editable,
+            Mode(EntryMode::ReadOnly) => Msg::ReadOnly,
+            Mode(EntryMode::Disabled) => Msg::Disabled,
+            Expand => Msg::Expand,
+            Choose(_) => Msg::Item,
+            Density(true) => Msg::Compact,
+            Density(false) => Msg::Balanced,
+            Dismiss => Msg::Dismiss,
+        })
     }
     pub fn shortcut(self) -> &'static str {
         match self {
@@ -445,6 +448,8 @@ pub enum Draw {
 }
 #[derive(Default)]
 pub struct Shell {
+    pub language: Language,
+    pub rtl: bool,
     pub high_contrast: bool,
     // Presentation only. Close and save always consult the live document.
     modified: Option<(
@@ -478,6 +483,14 @@ pub struct Shell {
     number: String,
 }
 impl Shell {
+    /// Reflect control geometry only. Glyphs and document offsets stay logical.
+    pub fn orient(&self, r: Rect) -> Rect {
+        if self.rtl {
+            Rect(self.width as f32 - r.0 - r.2, r.1, r.2, r.3)
+        } else {
+            r
+        }
+    }
     pub fn sample_read(&mut self, sample: axiom_workspace::runtime::Progress) -> bool {
         let next = sample
             .total
@@ -499,12 +512,12 @@ impl Shell {
         self.scale = z;
         let top = (HEADER * z).round();
         let left = (54. * z).round();
-        self.editor = Rect(
+        self.editor = self.orient(Rect(
             left,
             top,
             (w as f32 - left - (RAIL * z).round()).max(1.),
             (h as f32 - top - ((FOOTER + RAIL) * z).round()).max(1.),
-        )
+        ))
     }
     pub fn hit(&self, x: f32, y: f32) -> Option<Act> {
         self.items
@@ -543,8 +556,8 @@ impl Shell {
             },
         );
         root.set_label(match state.overlay {
-            Some(Overlay::Confirm(_)) => "Save changes?",
-            Some(Overlay::Info) => "About AXIOM",
+            Some(Overlay::Confirm(_)) => self.language.text(Msg::Confirm),
+            Some(Overlay::Info) => self.language.text(Msg::About),
             _ => "AXIOM",
         });
         let mut nodes = vec![];
@@ -588,7 +601,7 @@ impl Shell {
             if item.action == Filter {
                 if !self.query.is_empty() && component_index(&self.query).is_none() {
                     n.set_invalid(accesskit::Invalid::True);
-                    n.set_description(INPUT_HINT);
+                    n.set_description(self.language.text(Msg::Hint));
                 }
                 if state.field_mode == EntryMode::ReadOnly {
                     n.set_read_only()
@@ -720,7 +733,7 @@ struct Builder<'a, 'r, 'd> {
 }
 impl Builder<'_, '_, '_> {
     fn rect(&mut self, r: Rect, c: Color) {
-        self.out.draws.push(Draw::Fill(r, c))
+        self.out.draws.push(Draw::Fill(self.out.orient(r), c))
     }
     fn stroke(&mut self, r: Rect, c: Color) {
         let Rect(x, y, w, h) = r;
@@ -734,10 +747,7 @@ impl Builder<'_, '_, '_> {
             self.rect(q, c)
         }
     }
-    fn text(&mut self, r: Rect, s: &str, ty: Type, color: Color, align: f32) {
-        if s.is_empty() || r.2 <= 0. || r.3 <= 0. {
-            return;
-        }
+    fn shaped(&mut self, s: &str, ty: Type) -> Option<Rc<Row>> {
         let key = if s.len() <= 160 {
             s
         } else {
@@ -753,13 +763,8 @@ impl Builder<'_, '_, '_> {
                 family: family.into(),
                 ..Default::default()
             };
-            let Ok(v) = Viewport::new(1, 1, self.out.scale, f) else {
-                return;
-            };
-            let Ok(mut rows) = self.layout.shape(&v, key, Wrap::None, None) else {
-                return;
-            };
-            let Some(row) = rows.pop() else { return };
+            let v = Viewport::new(1, 1, self.out.scale, f).ok()?;
+            let row = self.layout.shape(&v, key, Wrap::None, None).ok()?.pop()?;
             let row = Rc::new(row);
             if self.out.cache.values().map(HashMap::len).sum::<usize>() >= 384 {
                 self.out.cache.clear()
@@ -771,6 +776,17 @@ impl Builder<'_, '_, '_> {
                 .insert(key.into(), row.clone());
             row
         };
+        Some(row)
+    }
+    fn text(&mut self, r: Rect, s: &str, ty: Type, color: Color, align: f32) {
+        if s.is_empty() || r.2 <= 0. || r.3 <= 0. {
+            return;
+        }
+        let Some(row) = self.shaped(s, ty) else {
+            return;
+        };
+        let r = self.out.orient(r);
+        let align = if self.out.rtl { 1. - align } else { align };
         let x = (r.0 + (r.2 - row.width).max(0.) * align).round();
         let y = (r.1 + (r.3 - ty.metrics().0 * self.out.scale * 1.4) * 0.5).round();
         self.out.draws.push(Draw::Text {
@@ -781,12 +797,19 @@ impl Builder<'_, '_, '_> {
             clip: r,
         })
     }
-    fn button(&mut self, a: Act, r: Rect, style: Style, role: Role, custom: Option<&str>) {
+    fn button(
+        &mut self,
+        a: Act,
+        r: Rect,
+        style: Style,
+        role: Role,
+        custom: Option<Cow<'static, str>>,
+    ) {
         let z = self.out.scale;
         let enabled = a.enabled(self.doc, self.loading)
             && !(self.state.welcome && a.requires_document())
             && !(a == Filter && self.state.field_mode == EntryMode::Disabled);
-        let label = custom.unwrap_or_else(|| a.label());
+        let label = custom.unwrap_or_else(|| Cow::Borrowed(a.label(self.out.language)));
         let hover = self.state.hover == Some(a);
         let focused = self.state.focus == Some(a);
         let active = matches!(a,Choose(i) if i==self.state.outline.selected)
@@ -832,7 +855,11 @@ impl Builder<'_, '_, '_> {
             _ => None,
         };
         let list = matches!(role, Role::MenuItem | Role::TreeItem | Role::ListBoxOption);
-        let pad = SPACE[3] * z;
+        let pad = if matches!(a, Menu(_)) && self.out.language != Language::English {
+            4. * z
+        } else {
+            SPACE[3] * z
+        };
         let hint = if role == Role::MenuItem {
             a.hint()
         } else {
@@ -844,7 +871,7 @@ impl Builder<'_, '_, '_> {
         } else if let Some(on) = checked {
             Cow::Owned(format!("{}  {label}", if on { "✓" } else { "–" }))
         } else {
-            Cow::Borrowed(label)
+            Cow::Borrowed(label.as_ref())
         };
         self.text(
             Rect(r.0 + pad, r.1, r.2 - 2. * pad - hint_w, r.3),
@@ -863,9 +890,9 @@ impl Builder<'_, '_, '_> {
         self.out.items.push(Control {
             action: a,
             role,
-            rect: r,
+            rect: self.out.orient(r),
             enabled,
-            label: custom.map_or_else(|| Cow::Borrowed(a.label()), |s| Cow::Owned(s.into())),
+            label,
             checked,
         });
     }
@@ -906,24 +933,40 @@ impl Builder<'_, '_, '_> {
         let h = self.out.editor.1;
         self.rect(Rect(0., 0., w, h), PANEL);
         self.rect(Rect(0., h - 1., w, 1.), LINE);
-        self.text(
-            Rect(14. * z, 0., 57. * z, h),
-            "AXIOM",
-            Type::Brand,
-            TEXT,
-            0.,
-        );
-        if self.state.gallery {
-            return;
-        }
-        let mut x = 78. * z;
-        for (m, size) in [
+        let mut labels = [
             (File, 45.),
             (Edit, 48.),
             (Selection, 80.),
             (View, 51.),
             (Help, 51.),
-        ] {
+        ];
+        let localized = self.out.language != Language::English;
+        if localized && !self.state.gallery {
+            for (m, size) in &mut labels {
+                if let Some(row) = self.shaped(Menu(*m).label(self.out.language), Type::Body) {
+                    *size = (row.width / z).ceil() + 12.;
+                }
+            }
+        }
+        let mut x = 78. * z;
+        if localized
+            && !self.state.gallery
+            && x + labels.iter().map(|(_, size)| size * z).sum::<f32>() > w
+        {
+            x = 0.;
+        } else {
+            self.text(
+                Rect(14. * z, 0., 57. * z, h),
+                "AXIOM",
+                Type::Brand,
+                TEXT,
+                0.,
+            );
+        }
+        if self.state.gallery {
+            return;
+        }
+        for (m, size) in labels {
             let width = size * z;
             if x + width > w {
                 break;
@@ -948,8 +991,8 @@ impl Builder<'_, '_, '_> {
                 .and_then(|p| p.file_name())
                 .map(|s| safe_label(&s.to_string_lossy()));
             let decorated = match (name.as_deref(), self.dirty) {
-                (None, true) => Cow::Borrowed("●  Untitled"),
-                (None, false) => Cow::Borrowed("Untitled"),
+                (None, true) => Cow::Borrowed(self.out.language.text(Msg::Dirty)),
+                (None, false) => Cow::Borrowed(self.out.language.text(Msg::Untitled)),
                 (Some(name), true) => Cow::Owned(format!("●  {name}")),
                 (Some(name), false) => Cow::Borrowed(name),
             };
@@ -963,7 +1006,7 @@ impl Builder<'_, '_, '_> {
         }
     }
     fn gutter(&mut self, f: &Frame, lines: usize, head: usize, z: f32) -> std::fmt::Result {
-        let Rect(left, top, width, h) = self.out.editor;
+        let Rect(left, top, width, h) = self.out.orient(self.out.editor);
         self.rect(Rect(0., top, left, h), PAPER);
         self.rect(Rect(left - 1., top, 1., h), LINE);
         let mut number = std::mem::take(&mut self.out.number);
@@ -1023,7 +1066,12 @@ impl Builder<'_, '_, '_> {
                 Rect(left + width, top + start, rail, thumb)
             } else {
                 self.out.horizontal = units;
-                Rect(left + start, top + h, thumb, rail)
+                let offset = if self.out.rtl {
+                    len - thumb - start
+                } else {
+                    start
+                };
+                Rect(left + offset, top + h, thumb, rail)
             };
             self.rect(
                 r.inset(2. * z),
@@ -1035,8 +1083,8 @@ impl Builder<'_, '_, '_> {
             );
             self.out.items.push(Control {
                 action: a,
-                rect: r,
-                label: a.label().into(),
+                rect: self.out.orient(r),
+                label: a.label(self.out.language).into(),
                 role: Role::ScrollBar,
                 enabled: !self.loading,
                 checked: None,
@@ -1079,19 +1127,22 @@ impl Builder<'_, '_, '_> {
         let width = (w - x * 2.).min(490. * z);
         self.text(
             Rect(x, y, width, 30. * z),
-            "Component review",
+            self.out.language.text(Msg::Gallery),
             Type::Title,
             TEXT,
             0.,
         );
         let input = Rect(x, y + 40. * z, width - 124. * z, 32. * z);
-        let choice = format!("{}   ▾", Mode(self.state.field_mode).label());
+        let choice = format!(
+            "{}   ▾",
+            Mode(self.state.field_mode).label(self.out.language)
+        );
         self.button(
             Menu(FieldMode),
             Rect(x + width - 116. * z, input.1, 116. * z, input.3),
             Style::Secondary,
             Role::Button,
-            Some(&choice),
+            Some(Cow::Owned(choice)),
         );
         self.button(Filter, input, Style::Secondary, Role::TextInput, None);
         let active = self.state.focus == Some(Filter);
@@ -1112,7 +1163,7 @@ impl Builder<'_, '_, '_> {
         self.text(
             box_,
             if placeholder {
-                "Component number"
+                self.out.language.text(Msg::Placeholder)
             } else {
                 &shown
             },
@@ -1124,13 +1175,18 @@ impl Builder<'_, '_, '_> {
             },
             0.,
         );
+        let box_ = self.out.orient(box_);
         if !placeholder && self.out.draws.len() > before && self.out.composition.is_empty() {
             if let Some(Draw::Text { row, x, .. }) = self.out.draws.last() {
                 self.out.field_hit = Some((row.clone(), *x));
             }
         }
         if active {
-            let mut caret = box_.0;
+            let mut caret = if self.out.rtl {
+                box_.0 + box_.2 - z
+            } else {
+                box_.0
+            };
             if self.out.draws.len() > before {
                 if let Some(Draw::Text {
                     row,
@@ -1141,7 +1197,7 @@ impl Builder<'_, '_, '_> {
                 }) = self.out.draws.pop()
                 {
                     let head = row.x(head).unwrap_or(row.width);
-                    x -= (head + 2. * z - box_.2).max(0.);
+                    x -= (x - box_.0 + head + 2. * z - box_.2).max(0.);
                     if let Some((_, origin)) = &mut self.out.field_hit {
                         *origin = x
                     }
@@ -1152,7 +1208,9 @@ impl Builder<'_, '_, '_> {
                                 let l = (x + c.left()).max(box_.0);
                                 let end = (x + c.right()).min(box_.0 + box_.2);
                                 if l < end {
-                                    self.rect(Rect(l, box_.1, end - l, box_.3), SELECT)
+                                    self.out
+                                        .draws
+                                        .push(Draw::Fill(Rect(l, box_.1, end - l, box_.3), SELECT))
                                 }
                             }
                         }
@@ -1168,7 +1226,7 @@ impl Builder<'_, '_, '_> {
             }
             let cursor = Rect(caret, box_.1, z, box_.3);
             self.out.ime_rect = Some(cursor);
-            self.rect(cursor, FOCUS)
+            self.out.draws.push(Draw::Fill(cursor, FOCUS))
         }
         for (i, (a, role)) in [(Numbers, Role::CheckBox), (Blink, Role::Switch)]
             .into_iter()
@@ -1206,11 +1264,15 @@ impl Builder<'_, '_, '_> {
             Rect(x, y + 154. * z, width, 30. * z),
             Style::Quiet,
             Role::TreeItem,
-            Some(if self.state.outline.expanded {
-                "−   Components"
-            } else {
-                "+   Components"
-            }),
+            Some(Cow::Owned(format!(
+                "{}   {}",
+                if self.state.outline.expanded {
+                    "−"
+                } else {
+                    "+"
+                },
+                self.out.language.text(Msg::Expand)
+            ))),
         );
         if self.state.outline.expanded {
             let pitch = if self.state.outline.compact { 24. } else { 30. };
@@ -1222,7 +1284,7 @@ impl Builder<'_, '_, '_> {
             } else {
                 self.text(
                     Rect(x, y + 186. * z, width, 30. * z),
-                    INPUT_HINT,
+                    self.out.language.text(Msg::Hint),
                     Type::Body,
                     WARNING,
                     0.,
@@ -1230,7 +1292,7 @@ impl Builder<'_, '_, '_> {
                 0..0
             };
             for (j, i) in matches.enumerate() {
-                let label = format!("Component {}", i + 1);
+                let label = format!("{} {}", self.out.language.text(Msg::Component), i + 1);
                 self.button(
                     Choose(i),
                     Rect(
@@ -1241,7 +1303,7 @@ impl Builder<'_, '_, '_> {
                     ),
                     Style::Quiet,
                     Role::TreeItem,
-                    Some(&label),
+                    Some(Cow::Owned(label)),
                 )
             }
         }
@@ -1253,7 +1315,12 @@ impl Builder<'_, '_, '_> {
             Overlay::Popup(m, x, y) => {
                 let list = Act::entries(m);
                 let row = (ITEM * z).min((h - 12. * z) / list.len() as f32);
-                let r = Rect(x, y, 264. * z, row * list.len() as f32 + 10. * z).place(w, h);
+                let width = if self.out.language == Language::English {
+                    264.
+                } else {
+                    326.
+                };
+                let r = Rect(x, y, width * z, row * list.len() as f32 + 10. * z).place(w, h);
                 self.rect(r, RAISED);
                 self.stroke(r, LINE);
                 for (i, a) in list.iter().copied().enumerate() {
@@ -1281,12 +1348,20 @@ impl Builder<'_, '_, '_> {
                                 .ok()
                         })
                         .map(|d| d.title);
-                    let name = if matches!(a, Undo | Redo | Word | Line | All | Clear) {
+                    let name = if self.out.language == Language::English
+                        && matches!(a, Undo | Redo | Word | Line | All | Clear)
+                    {
                         title
                     } else {
                         None
                     };
-                    self.button(a, item, Style::Quiet, Role::MenuItem, name);
+                    self.button(
+                        a,
+                        item,
+                        Style::Quiet,
+                        Role::MenuItem,
+                        name.map(Cow::Borrowed),
+                    );
                 }
             }
             Overlay::Confirm(_) | Overlay::Info => {
@@ -1301,7 +1376,11 @@ impl Builder<'_, '_, '_> {
                 self.stroke(r, QUIET);
                 self.text(
                     Rect(x + 16. * z, y + 14. * z, width - 32. * z, 36. * z),
-                    if info { "AXIOM" } else { "Save changes?" },
+                    if info {
+                        "AXIOM"
+                    } else {
+                        self.out.language.text(Msg::Confirm)
+                    },
                     Type::Title,
                     TEXT,
                     0.,
@@ -1309,9 +1388,9 @@ impl Builder<'_, '_, '_> {
                 self.text(
                     Rect(x + 16. * z, y + 54. * z, width - 32. * z, 24. * z),
                     if info {
-                        "From First Principles.    ·    Native editor"
+                        self.out.language.text(Msg::InfoDetail)
                     } else {
-                        "Discarding changes will lose unsaved edits."
+                        self.out.language.text(Msg::DiscardDetail)
                     },
                     Type::Body,
                     MUTED,
@@ -1324,7 +1403,13 @@ impl Builder<'_, '_, '_> {
                 };
                 let mut right = x + width - 14. * z;
                 for a in actions.iter().rev() {
-                    let len = if *a == Discard { 140. * z } else { 80. * z };
+                    let len = if self.out.language != Language::English {
+                        (width - 48. * z) / 3.
+                    } else if *a == Discard {
+                        140. * z
+                    } else {
+                        80. * z
+                    };
                     right -= len;
                     self.button(
                         *a,
@@ -1335,7 +1420,11 @@ impl Builder<'_, '_, '_> {
                             _ => Style::Secondary,
                         },
                         Role::Button,
-                        if info { Some("Close") } else { None },
+                        if info {
+                            Some(Cow::Borrowed(self.out.language.text(Msg::CloseDialog)))
+                        } else {
+                            None
+                        },
                     );
                     right -= 10. * z;
                 }
@@ -1343,7 +1432,7 @@ impl Builder<'_, '_, '_> {
         }
     }
 }
-const INPUT_HINT: &str = "Enter a number from 1 to 100000";
+
 pub(crate) fn component_index(value: &str) -> Option<usize> {
     value
         .trim()
@@ -1409,22 +1498,22 @@ impl Shell {
         self.status.clear();
         let compact = w < 510. * z;
         let state_label = if e.host.busy() {
-            "Saving…"
+            self.language.text(Msg::Saving)
         } else if dirty {
-            "Modified"
+            self.language.text(Msg::Modified)
         } else if d.path().is_none() {
-            "Untitled"
+            self.language.text(Msg::Untitled)
         } else if compact {
             enc
         } else {
-            "Saved"
+            self.language.text(Msg::Saved)
         };
         if let Some(progress) = &self.progress {
             self.status.push_str(progress)
         } else if state.welcome {
-            self.status.push_str("Ready")
+            self.status.push_str(self.language.text(Msg::Ready))
         } else if state.gallery {
-            self.status.push_str("Component review")
+            self.status.push_str(self.language.text(Msg::Gallery))
         } else if compact {
             write!(
                 self.status,
@@ -1435,14 +1524,16 @@ impl Shell {
         } else {
             write!(
                 self.status,
-                "Ln {}   Col {}   ·   ",
+                "{} {}   {} {}   ·   ",
+                self.language.text(Msg::Row),
                 pos.line.0 + 1,
+                self.language.text(Msg::Col),
                 pos.column.0 + 1
             )?;
             if count == 1 {
                 self.status.push_str(enc)
             } else {
-                write!(self.status, "{count} cursors")?
+                write!(self.status, "{count} {}", self.language.cursors(count))?
             }
             write!(self.status, "   ·   {state_label}")?;
         }
@@ -1464,7 +1555,7 @@ impl Shell {
                 action: Act::Editor,
                 role: Role::MultilineTextInput,
                 rect: b.out.editor,
-                label: "Editor".into(),
+                label: b.out.language.text(Msg::Editor).into(),
                 enabled: !loading,
                 checked: None,
             });
@@ -1475,9 +1566,9 @@ impl Shell {
         b.rect(Rect(0., y, w, h - y), PANEL);
         b.rect(Rect(0., y, w, 1.), LINE);
         let label = if state.folder {
-            "Folder  ·  Restricted"
+            b.out.language.text(Msg::Restricted)
         } else {
-            "Local"
+            b.out.language.text(Msg::Local)
         };
         b.text(
             Rect(12. * z, y, 125. * z, h - y),
@@ -1542,9 +1633,9 @@ impl Shell {
                 .items
                 .iter()
                 .find(|i| i.action == action && matches!(i.role, Role::Button))
-                .map(|i| i.rect)
+                .map(|i| b.out.orient(i.rect))
             {
-                let msg = format!("{}  {}", action.label(), action.hint());
+                let msg = format!("{}  {}", action.label(b.out.language), action.hint());
                 let tip = Rect(r.0, r.1 + r.3 + 4. * z, 178. * z, 26. * z).place(w, h);
                 b.rect(tip, RAISED);
                 b.stroke(tip, LINE);

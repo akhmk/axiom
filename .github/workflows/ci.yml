@@ -90,6 +90,7 @@ jobs:
           export XDG_RUNTIME_DIR
           XDG_RUNTIME_DIR="$(mktemp -d)"
           timeout 90s xvfb-run -a ./target/release/axiom-desktop --software --vulkan --clipboard-probe
+          timeout 90s xvfb-run -a ./target/release/axiom-desktop --software --vulkan --lang kk --rtl --probe
           unset DISPLAY
           weston --backend=headless-backend.so --socket=axiom-test --idle-time=0 --width=1280 --height=800 &
           compositor=$!

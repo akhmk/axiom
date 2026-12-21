@@ -40,6 +40,8 @@ fn main() -> Result<()> {
     let mut path = None;
     let mut gallery = false;
     let mut high_contrast = false;
+    let mut language = ui::locale::Language::default();
+    let mut rtl = false;
     let mut clipboard_probe = false;
     let mut steady = false;
     let mut font = Font::default();
@@ -60,6 +62,15 @@ fn main() -> Result<()> {
             Some("--many") => mode = Mode::Many,
             Some("--gallery") => gallery = true,
             Some("--high-contrast") => high_contrast = true,
+            Some("--rtl") => rtl = true,
+            Some("--lang") => {
+                language = args
+                    .next()
+                    .as_deref()
+                    .and_then(|code| code.to_str())
+                    .and_then(ui::locale::Language::parse)
+                    .ok_or("--lang expects en, ru or kk")?
+            }
             Some("--steady") => steady = true,
             Some("--font") => {
                 font.family = args
@@ -165,6 +176,8 @@ fn main() -> Result<()> {
     app.ui.welcome = empty && !gallery;
     app.ui.gallery = gallery;
     app.shell.high_contrast = high_contrast;
+    app.shell.language = language;
+    app.shell.rtl = rtl;
     if gallery {
         app.field = Some(actions::Field::new(&registry)?);
         app.ui.outline.expanded = true

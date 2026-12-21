@@ -1,4 +1,5 @@
 //! Native effects are issued here only after an explicit control action.
+use crate::ui::locale::Msg;
 use crate::{
     Result,
     editor::LOCAL,
@@ -52,7 +53,7 @@ impl App<'_, '_> {
         }
         if s.is_some_and(|t| t.len() > 64 - retained || t.chars().any(char::is_control)) {
             self.ui
-                .notify("One line only • limit 64 UTF-8 bytes", Severity::Warning);
+                .notify(self.shell.language.text(Msg::Limit), Severity::Warning);
             self.request();
             return Ok(());
         }
@@ -150,7 +151,7 @@ impl App<'_, '_> {
             grant,
             cancelled: false,
         });
-        self.shell.progress = Some("Opening file…".into());
+        self.shell.progress = Some(self.shell.language.text(Msg::Opening).into());
         self.ui.focus = Some(Stop);
         self.request();
         Ok(())
@@ -197,7 +198,11 @@ impl App<'_, '_> {
         let input = self.editor.input(source)?;
         let path = self.editor.host.workspace().get(id)?.path();
         if as_new || path.is_none() {
-            let Some(to) = self.dialog()?.set_title("Save as a new file").save_file() else {
+            let Some(to) = self
+                .dialog()?
+                .set_title(self.shell.language.text(Msg::SaveTo))
+                .save_file()
+            else {
                 return Ok(());
             };
             if Some(to.as_path()) != path {
@@ -312,7 +317,7 @@ impl App<'_, '_> {
                     .items
                     .iter()
                     .find(|i| i.action == a)
-                    .map(|i| i.rect)
+                    .map(|i| self.shell.orient(i.rect))
                     .unwrap_or_default();
                 self.popup(m, r.0, r.1 + r.3)
             }
@@ -327,7 +332,7 @@ impl App<'_, '_> {
                     job.cancelled = true;
                     job.task.cancel();
                     self.shell.read_percent = None;
-                    self.shell.progress = Some("Cancelling…".into())
+                    self.shell.progress = Some(self.shell.language.text(Msg::Cancelling).into())
                 }
             }
             Discard => {
@@ -350,7 +355,7 @@ impl App<'_, '_> {
                         .add_root(g, &p, Rules::default())?;
                     self.ui.folder = true;
                     self.ui
-                        .notify("Folder added • restricted access", Severity::Info)
+                        .notify(self.shell.language.text(Msg::Added), Severity::Info)
                 }
             }
             Save | SaveAs => {
@@ -364,7 +369,7 @@ impl App<'_, '_> {
             Copy | Cut | Paste => {
                 if self.transfer(a, source).is_err() {
                     self.ui
-                        .notify("Clipboard failed • max 1 MiB, no NUL", Severity::Error);
+                        .notify(self.shell.language.text(Msg::Clipboard), Severity::Error);
                 }
             }
             Undo | Redo | All | Word | Line | Clear => {
@@ -472,7 +477,13 @@ impl App<'_, '_> {
                 ];
                 let i = groups.iter().position(|n| *n == m).unwrap_or(0);
                 return self.activate(
-                    Menu(groups[(i + if named == Some(K::ArrowLeft) { 4 } else { 1 }) % 5]),
+                    Menu(
+                        groups[(i + if (named == Some(K::ArrowLeft)) != self.shell.rtl {
+                            4
+                        } else {
+                            1
+                        }) % 5],
+                    ),
                     run,
                 );
             }
@@ -545,7 +556,7 @@ impl App<'_, '_> {
                 && !self.ui.welcome
                 && !self.ui.gallery
             {
-                let r = self.shell.editor;
+                let r = self.shell.orient(self.shell.editor);
                 self.popup(Group::Context, r.0 + 18., r.1 + 18.);
                 return Ok(());
             }
@@ -559,7 +570,7 @@ impl App<'_, '_> {
             if matches!(self.ui.focus, Some(Choose(_) | Expand))
                 && matches!(named, Some(K::ArrowRight | K::ArrowLeft))
             {
-                self.ui.outline.expanded = named == Some(K::ArrowRight);
+                self.ui.outline.expanded = (named == Some(K::ArrowRight)) != self.shell.rtl;
                 self.ui.focus = Some(Expand);
                 self.request();
                 return Ok(());
@@ -593,7 +604,14 @@ impl App<'_, '_> {
                 if self.ui.overlay != self.shell.presented_overlay {
                     return Ok(());
                 }
-                let back = shift || matches!(named, Some(K::ArrowUp | K::ArrowLeft));
+                let back = shift
+                    || named == Some(K::ArrowUp)
+                    || named
+                        == Some(if self.shell.rtl {
+                            K::ArrowRight
+                        } else {
+                            K::ArrowLeft
+                        });
                 self.ui.focus = self
                     .shell
                     .cycle(self.ui.focus, back)
@@ -722,7 +740,15 @@ impl App<'_, '_> {
         }
         let hit = self.shell.hit(x, y);
         if right && down && hit == Some(Editor) && self.loading.is_none() {
-            self.popup(Group::Context, x, y);
+            self.popup(
+                Group::Context,
+                if self.shell.rtl {
+                    self.shell.width as f32 - x
+                } else {
+                    x
+                },
+                y,
+            );
             return Ok(());
         }
         if !left {

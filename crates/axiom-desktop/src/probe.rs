@@ -1,4 +1,5 @@
 //! Explicit bounded workloads. Only a newly created synthetic fixture may be saved.
+use crate::ui::locale::Msg;
 use crate::{Result, editor::LOCAL, gpu::Metrics, stats, window::App};
 use axiom_workspace::{
     Privacy,
@@ -299,7 +300,12 @@ impl App<'_, '_> {
                 }
                 _ if self.editor.host.busy() => return Ok(()),
                 11 => {
-                    if self.editor.dirty() || !self.shell.status.contains("Saved") {
+                    if self.editor.dirty()
+                        || !self
+                            .shell
+                            .status
+                            .contains(self.shell.language.text(Msg::Saved))
+                    {
                         return Err("unsaved".into());
                     }
                     self.route(Key::Named(NamedKey::ContextMenu), None)?

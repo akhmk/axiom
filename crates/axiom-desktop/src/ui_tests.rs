@@ -319,46 +319,49 @@ fn drag_and_shift_preserve_unicode_anchor_and_cancel_stale_input() -> Result<()>
 #[test]
 fn field_drag_composition_replaces_selection_at_capacity() -> Result<()> {
     use winit::event::Ime;
-    fixture(|a| {
-        a.ui.gallery = true;
-        a.ui.focus = Some(Act::Filter);
-        a.filter("editor.text.insert", Some(&"w".repeat(64)))?;
-        a.filter("editor.selection.select_all", None)?;
-        a.ime(Ime::Preedit("日".to_owned(), None))?;
-        a.shell.composition.clone_from(&a.preedit);
-        project(a)?;
-        assert!(a.shell.ime_rect.is_some() && a.shell.field_hit.is_none());
-        assert_eq!(a.shell.query.len(), 64);
-        a.ime(Ime::Commit("a日b".to_owned()))?;
-        a.shell.composition.clear();
-        assert_eq!(a.shell.query, "a日b");
-        project(a)?;
-        let (row, x) = a.shell.field_hit.as_ref().ok_or("field")?;
-        let (start, end) = (*x + row.x(1).ok_or("start")?, *x + row.x(4).ok_or("end")?);
-        let y = a.shell.ime_rect.ok_or("ime")?.1 + 2.;
-        a.motion(end, y)?;
-        a.pointer_event(false, true, true)?;
-        a.motion(start, y)?;
-        a.pointer_event(false, true, false)?;
-        assert_eq!(a.shell.head, 1);
-        assert_eq!(
-            a.shell.range,
-            Some(axiom_core::Byte(1)..axiom_core::Byte(4))
-        );
-        a.ui.field_mode = crate::ui::EntryMode::ReadOnly;
-        a.ime(Ime::Preedit("x".into(), None))?;
-        a.ime(Ime::Commit("x".into()))?;
-        assert!(a.preedit.is_empty());
-        assert_eq!(a.shell.query, "a日b");
-        a.ui.field_mode = crate::ui::EntryMode::Editable;
-        a.route(Key::Named(K::End), None)?;
-        a.mods = winit::keyboard::ModifiersState::SHIFT;
-        a.route(Key::Named(K::Home), None)?;
-        assert_eq!(
-            a.shell.range,
-            Some(axiom_core::Byte(0)..axiom_core::Byte(5))
-        );
-        Ok(())
+    [false, true].into_iter().try_for_each(|rtl| {
+        fixture(|a| {
+            a.shell.rtl = rtl;
+            a.ui.gallery = true;
+            a.ui.focus = Some(Act::Filter);
+            a.filter("editor.text.insert", Some(&"w".repeat(64)))?;
+            a.filter("editor.selection.select_all", None)?;
+            a.ime(Ime::Preedit("日".to_owned(), None))?;
+            a.shell.composition.clone_from(&a.preedit);
+            project(a)?;
+            assert!(a.shell.ime_rect.is_some() && a.shell.field_hit.is_none());
+            assert_eq!(a.shell.query.len(), 64);
+            a.ime(Ime::Commit("a日b".to_owned()))?;
+            a.shell.composition.clear();
+            assert_eq!(a.shell.query, "a日b");
+            project(a)?;
+            let (row, x) = a.shell.field_hit.as_ref().ok_or("field")?;
+            let (start, end) = (*x + row.x(1).ok_or("start")?, *x + row.x(4).ok_or("end")?);
+            let y = a.shell.ime_rect.ok_or("ime")?.1 + 2.;
+            a.motion(end, y)?;
+            a.pointer_event(false, true, true)?;
+            a.motion(start, y)?;
+            a.pointer_event(false, true, false)?;
+            assert_eq!(a.shell.head, 1);
+            assert_eq!(
+                a.shell.range,
+                Some(axiom_core::Byte(1)..axiom_core::Byte(4))
+            );
+            a.ui.field_mode = crate::ui::EntryMode::ReadOnly;
+            a.ime(Ime::Preedit("x".into(), None))?;
+            a.ime(Ime::Commit("x".into()))?;
+            assert!(a.preedit.is_empty());
+            assert_eq!(a.shell.query, "a日b");
+            a.ui.field_mode = crate::ui::EntryMode::Editable;
+            a.route(Key::Named(K::End), None)?;
+            a.mods = winit::keyboard::ModifiersState::SHIFT;
+            a.route(Key::Named(K::Home), None)?;
+            assert_eq!(
+                a.shell.range,
+                Some(axiom_core::Byte(0)..axiom_core::Byte(5))
+            );
+            Ok(())
+        })
     })
 }
 
@@ -511,4 +514,100 @@ fn read_feedback_is_determinate_only_for_known_totals() -> Result<()> {
         }
         Ok(())
     })
+}
+
+#[test]
+fn localized_actions_keep_authority_and_mirror_only_chrome() -> Result<()> {
+    use crate::ui::locale::Language;
+    use axiom_core::Byte;
+    assert_eq!(Language::parse("de"), None);
+    assert_eq!(
+        [2, 11, 21, 114].map(|n| Language::Russian.cursors(n)),
+        ["курсора", "курсоров", "курсор", "курсоров"]
+    );
+    fixture(|a| {
+        a.editor.insert("Әлем مرحبا")?;
+        for (code, file, save) in [
+            ("ru", "Файл", "Сохранить"),
+            ("kk", "Файл", "Сақтау"),
+            ("en", "File", "Save"),
+        ] {
+            a.shell.language = Language::parse(code).ok_or("language")?;
+            for rtl in [false, true] {
+                a.shell.rtl = rtl;
+                for z in [1., 1.25, 1.5, 2., 3.] {
+                    a.resize(PhysicalSize::new((390. * z) as u32, (480. * z) as u32), z);
+                    project(a)?;
+                    let header: Vec<_> = a
+                        .shell
+                        .items
+                        .iter()
+                        .filter(|i| matches!(i.action, Act::Menu(_)))
+                        .collect();
+                    assert_eq!(header.len(), 5, "{code} {z}");
+                    assert_eq!(header[0].label, file);
+                    assert_eq!(header[0].rect.0 > header[1].rect.0, rtl);
+                    let editor = a.shell.editor;
+                    assert_eq!(editor.0, ((if rtl { 10. } else { 54. }) * z as f32).round());
+                    let (x, y) = a
+                        .frame
+                        .as_ref()
+                        .and_then(|f| f.point(Byte(0)))
+                        .ok_or("text")?;
+                    a.ui.last_click = None;
+                    a.motion(editor.0 + x, editor.1 + y + 1.)?;
+                    a.pointer_event(false, true, true)?;
+                    a.pointer_event(false, true, false)?;
+                    assert_eq!(a.editor.state()?.1.primary().selection.head.byte, Byte(0));
+                    a.route(Key::Named(K::F10), None)?;
+                    project(a)?;
+                    a.route(
+                        Key::Named(if rtl { K::ArrowLeft } else { K::ArrowRight }),
+                        None,
+                    )?;
+                    assert!(matches!(a.ui.overlay, Some(Overlay::Popup(Menu::Edit, ..))));
+                    a.ui.dismiss();
+                    a.activate(Act::Close, Source::Keyboard)?;
+                    project(a)?;
+                    let tree = a.shell.tree(&a.ui);
+                    assert_eq!(tree.focus, node_id(Act::Cancel));
+                    assert!(
+                        tree.nodes
+                            .iter()
+                            .any(|(id, n)| *id == node_id(Act::Save) && n.label() == Some(save))
+                    );
+                    for item in &a.shell.items[a.shell.overlay_start..] {
+                        let Rect(x, y, w, h) = item.rect;
+                        assert_eq!(a.shell.hit(x + w / 2., y + h / 2.), Some(item.action));
+                        assert!(x >= 0. && x + w <= a.shell.width as f32);
+                    }
+                    a.route(Key::Named(K::Escape), None)?;
+                    assert!(a.editor.dirty());
+                }
+            }
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn cyrillic_shortcuts_respect_plain_input_and_altgr() {
+    use crate::window::shortcut_key;
+    use winit::keyboard::{KeyCode, ModifiersState as Mods, PhysicalKey};
+    let key = Key::Character("ы".into());
+    let pos = PhysicalKey::Code(KeyCode::KeyS);
+    let command = if cfg!(target_os = "macos") {
+        Mods::SUPER
+    } else {
+        Mods::CONTROL
+    };
+    assert_eq!(
+        shortcut_key(key.clone(), pos, command),
+        Key::Character("s".into())
+    );
+    for mods in [Mods::empty(), command | Mods::ALT] {
+        assert_eq!(shortcut_key(key.clone(), pos, mods), key);
+    }
+    let latin = Key::Character("d".into());
+    assert_eq!(shortcut_key(latin.clone(), pos, command), latin);
 }
