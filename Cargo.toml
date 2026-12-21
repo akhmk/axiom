@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/axiom-app", "crates/axiom-core", "benchmarks"]
+members = ["crates/axiom-app", "crates/axiom-core", "crates/axiom-workspace", "benchmarks"]
 resolver = "3"
 
 [workspace.package]

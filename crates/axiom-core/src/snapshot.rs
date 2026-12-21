@@ -48,6 +48,10 @@ impl Boundary {
 }
 
 impl Snapshot {
+    /// Exact content equality across versions, with no flattened allocation.
+    pub fn same_text(&self, other: &Self) -> bool {
+        self.version == other.version || self.text == other.text
+    }
     /// Identity and revision.
     pub fn version(&self) -> Version {
         self.version

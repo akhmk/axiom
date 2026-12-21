@@ -1,5 +1,7 @@
 # STRIDE review • design baseline
 
+[Phase 09 scope](../engineering/WORKSPACE.md) covers 01/02 with host-only commands, rechecked native IDs, no-follow checks, exclusive staging, approved metadata limits and fail-closed session access. Recovery slots use authenticated encryption and exclusive leases. Partial writes, corrupt siblings, denied paths, stale grants and hostile input are fixture tests. Swapped ancestors, uncooperative final writers, ACL inheritance, plaintext save stages, old valid image replay and key custody remain risks. Path checks cannot grant a sandbox. Deny untrusted native callers.
+
 Assets are current and unsaved source, recovery images, repository history, signing and service credentials, local machine authority, private context, provider spending, audit integrity and user attention. Adversaries include a repository contributor, hostile component publisher, compromised tool or mirror, malicious remote operator, misleading generated content and accidental or resource-heavy workloads. STRIDE codes denote spoofing, tampering, repudiation, information disclosure, denial of service and elevation of privilege. Refer to [enforcement boundaries](TRUST_BOUNDARIES.md). No assessment of third-party vulnerabilities is implied.
 
 |ID / class|Boundary and loss scenario|Prevention and detection|Validation and residual exposure|

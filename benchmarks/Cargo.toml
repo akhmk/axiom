@@ -12,7 +12,8 @@ publish.workspace = true
 workspace = true
 
 [features]
-buffer = ["dep:axiom-core"]
+buffer = ["dep:axiom-core", "dep:axiom-workspace"]
 
 [dependencies]
-axiom-core = { path = "../crates/axiom-core", optional = true }
+axiom-core = { path = "../crates/axiom-core", version = "=0.1.0", optional = true }
+axiom-workspace = { path = "../crates/axiom-workspace", version = "=0.1.0", optional = true }

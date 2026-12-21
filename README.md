@@ -4,6 +4,8 @@ AXIOM is an early-stage native, local-first development environment. The [headle
 
 ## Build and run
 
+The [Phase 09 host library](docs/engineering/WORKSPACE.md) adds guarded local saves, multi-root discovery, external change reconciliation and optional encrypted draft and session recovery. No automatic persistence or CLI file operations are enabled.
+
 Install the native prerequisites in [development setup](docs/engineering/DEVELOPMENT_SETUP.md). With rustup available, this checkout selects the pinned toolchain.
 
 ```text

@@ -220,7 +220,10 @@ impl<'a> Decoder<'a> {
             "host.batch"
         } else {
             let d = t.registry.lookup(name).map_err(|_| Fault::Corrupt)?;
-            if d.effect() != crate::command::Effect::Edit || name.starts_with("editor.history.") {
+            if d.effect() != crate::command::Effect::Edit
+                || !name.starts_with("editor.")
+                || name.starts_with("editor.history.")
+            {
                 return Err(Fault::Corrupt);
             }
             d.id
@@ -258,6 +261,28 @@ impl<'a> Decoder<'a> {
             batches,
         })
     }
+}
+pub(super) fn pack(set: &SelectionSet) -> Result<Vec<u8>> {
+    let mut e = Encoder {
+        out: Vec::new(),
+        max: 4 << 20,
+    };
+    e.selection(set)?;
+    Ok(e.out)
+}
+pub(super) fn unpack(s: &Snapshot, bytes: &[u8]) -> Result<SelectionSet> {
+    if bytes.len() > 4 << 20 {
+        return Err(Fault::Limit);
+    }
+    let mut d = Decoder {
+        data: bytes,
+        left: 8 << 20,
+    };
+    let set = d.selection(s.version())?;
+    if !d.data.is_empty() {
+        return Err(Fault::Corrupt);
+    }
+    Ok(set.restore(s, &set)?)
 }
 pub(super) fn inspect(bytes: &[u8], key: Key) -> Result<u64> {
     if bytes.len() < 8 {

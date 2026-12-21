@@ -1,0 +1,29 @@
+[package]
+name = "axiom-workspace"
+description = "Authorized local workspace, file lifecycle and recovery adapter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axiom-core = { path = "../axiom-core", version = "=0.1.0" }
+fs2 = "=0.4.3"
+getrandom = "=0.3.4"
+sha2 = "=0.10.9"
+chacha20poly1305 = { version = "=0.10.1", default-features = false, features = ["alloc"] }
+zeroize = "1.8"
+
+[target.'cfg(windows)'.dependencies]
+winapi-util = "=0.1.11"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+proptest = { version = "1.9", default-features = false, features = ["std"] }

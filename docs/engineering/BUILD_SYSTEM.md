@@ -1,6 +1,6 @@
 # Build system and measurement
 
-The virtual workspace uses resolver 3 and central package metadata. The CLI remains independent under [ADR 017](../adr/017.md). The headless text library has no application edge. Only the developer benchmark runner's optional buffer workload consumes it. The benchmark-only build script captures sanitized provenance.
+The virtual workspace uses resolver 3 and central package metadata. The CLI remains independent under [ADR 017](../adr/017.md). The workspace adapter and optional benchmark workloads consume the headless core. The benchmark-only build script captures sanitized provenance.
 
 ```text
 cargo fetch --locked
@@ -12,7 +12,8 @@ Direct graph summary (including optional and development edges)
 
 ```text
 axiom-app v0.1.0
-axiom-bench v0.1.0 -> axiom-core (buffer feature)
+axiom-bench v0.1.0 -> axiom-core, axiom-workspace (buffer feature)
+axiom-workspace v0.1.0 -> axiom-core, fs2, sha2, chacha20poly1305, getrandom, zeroize, platform libc or winapi-util (dev only: proptest)
 axiom-core v0.1.0 -> ropey, unicode-segmentation (dev only: proptest)
 ```
 
