@@ -24,7 +24,7 @@ use winit::{
 use crate::{
     actions::{Field, Loading},
     tokens::BLINK,
-    ui::{Act, Overlay, Shell, State},
+    ui::{Act, Overlay, Severity, Shell, State},
 };
 use axiom_core::command::Source;
 #[derive(Default)]
@@ -421,7 +421,7 @@ impl<'a, 'r> App<'a, 'r> {
             &self.shell,
         )?;
         if let Some(a) = &mut self.adapter {
-            a.update_if_active(|| self.shell.tree(&self.ui))
+            a.update_if_active(|| self.shell.accessible(&self.ui, frame, s, set))
         }
         self.run
             .sample(t, layout, m, frame.rows.len(), misses, self.editor.start);
@@ -582,7 +582,7 @@ impl ApplicationHandler<accesskit_winit::Event> for App<'_, '_> {
             accesskit_winit::WindowEvent::ActionRequested(req)
                 if self.schedule.ready() && self.assist(req.target, req.action).is_err() =>
             {
-                self.ui.notify("Action unavailable", true);
+                self.ui.notify("Action unavailable", Severity::Error);
                 self.request()
             }
             _ => {}
@@ -647,8 +647,10 @@ impl ApplicationHandler<accesskit_winit::Event> for App<'_, '_> {
                     self.failed = true;
                     el.exit()
                 }
-                self.ui
-                    .notify("Action blocked • check access or file state", true);
+                self.ui.notify(
+                    "Action blocked • check access or file state",
+                    Severity::Error,
+                );
                 self.request()
             }
         }
@@ -664,7 +666,8 @@ impl ApplicationHandler<accesskit_winit::Event> for App<'_, '_> {
             if (!self.run.active() || self.shell.items.iter().any(|i| i.action == Act::Stop))
                 && self.poll_load().is_err()
             {
-                self.ui.notify("Open failed • current file retained", true);
+                self.ui
+                    .notify("Open failed • current file retained", Severity::Error);
                 self.request()
             }
             if self.loading.is_some() {
@@ -678,7 +681,7 @@ impl ApplicationHandler<accesskit_winit::Event> for App<'_, '_> {
             .and_then(|n| n.expires)
             .is_some_and(|t| t <= now)
         {
-            self.ui.notice = None;
+            self.ui.clear_notice();
             self.request()
         }
         if self.ui.tip.is_some_and(|t| t <= now) && !self.ui.tooltip_visible {
@@ -724,8 +727,10 @@ impl ApplicationHandler<accesskit_winit::Event> for App<'_, '_> {
             match self.editor.tick() {
                 Err(e) => {
                     self.after_save = None;
-                    self.ui
-                        .notify("Save failed • check file and permissions", true);
+                    self.ui.notify(
+                        "Save failed • check file and permissions",
+                        Severity::SaveFailure,
+                    );
                     self.request();
                     if self.run.active() {
                         eprintln!("storage failure {e}")
@@ -741,17 +746,14 @@ impl ApplicationHandler<accesskit_winit::Event> for App<'_, '_> {
                     self.status("");
                     self.request();
                     if !self.run.active() {
-                        self.ui.notify(
-                            if self.editor.dirty() {
-                                "Saved earlier version"
-                            } else {
-                                "File saved"
-                            },
-                            false,
-                        );
+                        if self.editor.dirty() {
+                            self.ui.notify("Saved earlier version", Severity::Warning)
+                        } else {
+                            self.ui.notify("File saved", Severity::Success)
+                        }
                         if let Some((action, source)) = self.after_save.take() {
                             if !self.editor.dirty() && self.activate(action, source).is_err() {
-                                self.ui.notify("Action unavailable", true)
+                                self.ui.notify("Action unavailable", Severity::Error)
                             }
                         }
                     }

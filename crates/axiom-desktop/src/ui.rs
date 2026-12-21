@@ -316,10 +316,29 @@ impl Outline {
             .min(count.saturating_sub(6))
     }
 }
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub enum Severity {
+    Info,
+    Success,
+    Warning,
+    Error,
+    SaveFailure,
+}
+
 pub struct Notice {
     pub text: &'static str,
     pub expires: Option<Instant>,
-    pub color: Color,
+    pub severity: Severity,
+}
+impl Notice {
+    fn color(&self) -> Color {
+        match self.severity {
+            Severity::Info => ACCENT,
+            Severity::Success => SUCCESS,
+            Severity::Warning => WARNING,
+            Severity::Error | Severity::SaveFailure => ERROR,
+        }
+    }
 }
 #[derive(Default)]
 pub struct State {
@@ -332,6 +351,7 @@ pub struct State {
     pub hover: Option<Act>,
     pub pressed: Option<Act>,
     pub notice: Option<Notice>,
+    pending: std::collections::VecDeque<Notice>,
     pub tip: Option<Instant>,
     pub relative: bool,
     pub gallery: bool,
@@ -367,15 +387,42 @@ impl State {
         self.pressed = None;
         self.tip = None
     }
-    pub fn notify(&mut self, text: &'static str, critical: bool) {
-        if !critical && self.notice.as_ref().is_some_and(|n| n.expires.is_none()) {
-            return;
+    pub fn clear_notice(&mut self) {
+        self.notice = self.pending.pop_front();
+        if self.notice.is_none() && self.focus == Some(Dismiss) {
+            self.focus = None
         }
-        self.notice = Some(Notice {
+    }
+    pub fn notify(&mut self, text: &'static str, severity: Severity) {
+        let next = Notice {
             text,
-            expires: (!critical).then(|| Instant::now() + NOTICE),
-            color: if critical { ERROR } else { SUCCESS },
-        })
+            severity,
+            expires: (severity < Severity::Error).then(|| Instant::now() + NOTICE),
+        };
+        if let Some(current) = &self.notice {
+            if current.expires.is_none() {
+                if severity < Severity::Error
+                    || current.text == text
+                    || self.pending.iter().any(|n| n.text == text)
+                {
+                    return;
+                }
+                // Keep the highest priority problem visible. Never queue stale successes.
+                if severity <= current.severity {
+                    if self.pending.len() < 4 {
+                        self.pending.push_back(next)
+                    }
+                    return;
+                }
+                if self.pending.len() == 4 {
+                    self.pending.pop_back();
+                }
+                if let Some(old) = self.notice.take() {
+                    self.pending.push_front(old)
+                }
+            }
+        }
+        self.notice = Some(next);
     }
 }
 pub struct Control {
@@ -398,6 +445,7 @@ pub enum Draw {
 }
 #[derive(Default)]
 pub struct Shell {
+    pub high_contrast: bool,
     // Presentation only. Close and save always consult the live document.
     modified: Option<(
         axiom_core::Version,
@@ -518,12 +566,20 @@ impl Shell {
                 })
             }
             if item.action == Expand {
+                n.set_level(1);
                 n.set_expanded(state.outline.expanded)
             }
             if let Choose(i) = item.action {
+                n.set_level(2);
+                n.set_size_of_set(if self.query.is_empty() { 100000 } else { 1 });
+                n.set_position_in_set(if self.query.is_empty() { i + 1 } else { 1 });
                 n.set_selected(i == state.outline.selected)
             }
             if item.action == Filter {
+                if !self.query.is_empty() && component_index(&self.query).is_none() {
+                    n.set_invalid(accesskit::Invalid::True);
+                    n.set_description(INPUT_HINT);
+                }
                 if state.field_mode == EntryMode::ReadOnly {
                     n.set_read_only()
                 }
@@ -557,7 +613,13 @@ impl Shell {
                     Role::Alert
                 });
                 feedback.set_label(msg);
-                feedback.set_live(accesskit::Live::Polite);
+                let urgent = self.progress.is_none()
+                    && state.notice.as_ref().is_some_and(|n| n.expires.is_none());
+                feedback.set_live(if urgent {
+                    accesskit::Live::Assertive
+                } else {
+                    accesskit::Live::Polite
+                });
                 root.push_child(NodeId(3));
                 nodes.push((NodeId(3), feedback))
             }
@@ -1138,17 +1200,12 @@ impl Builder<'_, '_, '_> {
             let value = &self.out.query;
             let matches = if value.is_empty() {
                 self.state.outline.visible(100000)
-            } else if let Some(n) = value
-                .trim()
-                .parse::<usize>()
-                .ok()
-                .filter(|n| (1..=100000).contains(n))
-            {
-                n - 1..n
+            } else if let Some(i) = component_index(value) {
+                i..i + 1
             } else {
                 self.text(
                     Rect(x, y + 186. * z, width, 30. * z),
-                    "Enter a number from 1 to 100000",
+                    INPUT_HINT,
                     Type::Body,
                     WARNING,
                     0.,
@@ -1268,6 +1325,15 @@ impl Builder<'_, '_, '_> {
             }
         }
     }
+}
+const INPUT_HINT: &str = "Enter a number from 1 to 100000";
+pub(crate) fn component_index(value: &str) -> Option<usize> {
+    value
+        .trim()
+        .parse::<usize>()
+        .ok()
+        .filter(|n| (1..=100000).contains(n))
+        .map(|n| n - 1)
 }
 fn safe_label(name: &str) -> String {
     name.chars()
@@ -1421,7 +1487,7 @@ impl Shell {
                     state
                         .notice
                         .as_ref()
-                        .map(|n| (n.text.to_owned(), n.color, Dismiss))
+                        .map(|n| (n.text.to_owned(), n.color(), Dismiss))
                 })
         {
             let width = (450. * z).min(w - 16. * z);

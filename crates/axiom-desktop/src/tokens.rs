@@ -21,6 +21,22 @@ pub const ERROR: Color = rgb(0xff9996);
 pub const SELECT: Color = rgb(0x344f79);
 pub const INACTIVE: Color = rgb(0x343c49);
 pub const FOCUS: Color = ACCENT;
+/// Optional high-contrast presentation. Keep the existing glyph masks,
+/// untinted color glyphs, alpha overlays and document decorations intact.
+pub fn high_contrast(color: Color) -> Color {
+    match color {
+        PAPER | PANEL | RAISED => rgb(0),
+        TEXT => rgb(0xffffff),
+        QUIET | MUTED => rgb(0xe2e2e2),
+        ACCENT => rgb(0x80eaff),
+        LINE => rgb(0xa0a0a0),
+        HOVER => rgb(0x303030),
+        PRESSED => rgb(0x454545),
+        SELECT => rgb(0x1665b3),
+        INACTIVE => rgb(0x606060),
+        _ => color,
+    }
+}
 pub const SPACE: [f32; 8] = [2., 4., 6., 8., 12., 16., 24., 32.];
 pub const TOOLTIP: Duration = Duration::from_millis(560);
 pub const NOTICE: Duration = Duration::from_secs(4);
@@ -71,6 +87,20 @@ mod tests {
             }
         });
         r * 0.2126 + g * 0.7152 + b * 0.0722
+    }
+    #[test]
+    fn extra_contrast_retains_text_focus_selection_and_color_glyphs() {
+        let ratio =
+            |a, b| (luminance(high_contrast(a)) + 0.05) / (luminance(high_contrast(b)) + 0.05);
+        for fg in [TEXT, QUIET, MUTED, ERROR, WARNING, SUCCESS, ACCENT] {
+            assert!(ratio(fg, RAISED) >= 7.);
+        }
+        for bg in [SELECT, INACTIVE] {
+            assert!(ratio(bg, PAPER) >= 3. && ratio(TEXT, bg) >= 4.5);
+        }
+        assert!(ratio(FOCUS, PRESSED) >= 3.);
+        assert_eq!(high_contrast([255; 4]), [255; 4]);
+        assert_eq!(high_contrast([0, 0, 0, 125]), [0, 0, 0, 125]);
     }
     #[test]
     fn contrast() {

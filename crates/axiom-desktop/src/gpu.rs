@@ -148,6 +148,7 @@ impl Atlas {
     }
 }
 struct Batch<'a> {
+    high_contrast: bool,
     fonts: &'a mut FontSystem,
     atlas: &'a mut Atlas,
     q: &'a Queue,
@@ -199,6 +200,11 @@ impl Batch<'_> {
         for v in clip.into_iter().chain(uv) {
             self.bytes.extend_from_slice(&v.to_le_bytes())
         }
+        let rgba = if self.high_contrast {
+            crate::tokens::high_contrast(rgba)
+        } else {
+            rgba
+        };
         self.bytes.extend_from_slice(&rgba);
         self.metrics.instances += 1;
     }
@@ -524,6 +530,7 @@ impl Gpu {
         let mut metrics = loop {
             self.bytes.clear();
             let mut batch = Batch {
+                high_contrast: v.high_contrast,
                 fonts: &mut layout.fonts,
                 atlas: &mut self.atlas,
                 q: &self.q,

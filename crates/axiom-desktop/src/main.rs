@@ -1,4 +1,5 @@
 //! Native AXIOM window and file host.
+mod accessibility;
 mod actions;
 mod editor;
 mod gpu;
@@ -38,6 +39,7 @@ fn main() -> Result<()> {
     let mut mode = Mode::Interactive;
     let mut path = None;
     let mut gallery = false;
+    let mut high_contrast = false;
     let mut clipboard_probe = false;
     let mut steady = false;
     let mut font = Font::default();
@@ -57,6 +59,7 @@ fn main() -> Result<()> {
             Some("--busy") => mode = Mode::Busy,
             Some("--many") => mode = Mode::Many,
             Some("--gallery") => gallery = true,
+            Some("--high-contrast") => high_contrast = true,
             Some("--steady") => steady = true,
             Some("--font") => {
                 font.family = args
@@ -161,6 +164,7 @@ fn main() -> Result<()> {
     app.bootstrap = bootstrap;
     app.ui.welcome = empty && !gallery;
     app.ui.gallery = gallery;
+    app.shell.high_contrast = high_contrast;
     if gallery {
         app.field = Some(actions::Field::new(&registry)?);
         app.ui.outline.expanded = true

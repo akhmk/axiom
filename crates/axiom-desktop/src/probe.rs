@@ -330,6 +330,20 @@ impl App<'_, '_> {
                         {
                             return Err("paste".into());
                         }
+                        // Isolated display only. A rejected cut must never delete a suffix
+                        // that native NUL-terminated clipboard formats cannot represent.
+                        self.editor.insert("before\0after")?;
+                        self.activate(Act::All, Source::Keyboard)?;
+                        let before = self.editor.state()?.0.version();
+                        self.activate(Act::Cut, Source::Keyboard)?;
+                        if self.editor.state()?.0.version() != before
+                            || self.clipboard.as_mut().ok_or("clipboard")?.get_text()?
+                                != format!("X{}", SOURCE.repeat(256))
+                        {
+                            return Err("lossy cut".into());
+                        }
+                        self.ui.clear_notice();
+                        self.activate(Act::Undo, Source::Keyboard)?;
                     }
                     self.editor.insert("disposable")?;
                 }

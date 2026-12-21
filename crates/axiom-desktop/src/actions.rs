@@ -2,7 +2,7 @@
 use crate::{
     Result,
     editor::LOCAL,
-    ui::{Act, EntryMode, Menu as Group, Overlay, node_id},
+    ui::{Act, EntryMode, Menu as Group, Overlay, Severity, node_id},
     window::App,
 };
 use Act::*;
@@ -51,7 +51,9 @@ impl App<'_, '_> {
             return Ok(());
         }
         if s.is_some_and(|t| t.len() > 64 - retained || t.chars().any(char::is_control)) {
-            self.ui.notify("One line only • limit 64 UTF-8 bytes", true);
+            self.ui
+                .notify("One line only • limit 64 UTF-8 bytes", Severity::Warning);
+            self.request();
             return Ok(());
         }
         f.session.dispatch(
@@ -72,14 +74,9 @@ impl App<'_, '_> {
         let f = self.field.as_ref().ok_or("no field")?;
         self.shell.query.clear();
         self.shell.query.extend(f.buffer.view().chunks());
-        let index = self
-            .shell
-            .query
-            .trim()
-            .parse::<usize>()
-            .unwrap_or(1)
-            .saturating_sub(1);
-        self.ui.outline.select(index, 100000);
+        if let Some(index) = crate::ui::component_index(&self.shell.query) {
+            self.ui.outline.select(index, 100000);
+        }
         self.shell.range = Some(f.session.view().primary().selection.range());
         self.shell.head = f.session.view().primary().selection.head.byte.0;
         self.request();
@@ -211,14 +208,16 @@ impl App<'_, '_> {
         self.changed();
         Ok(())
     }
-    fn transfer(&mut self, a: Act, source: Source) -> Result<()> {
-        const LIMIT: usize = 1 << 20;
+    fn clipboard(&mut self) -> Result<&mut arboard::Clipboard> {
         if self.clipboard.is_none() {
             self.clipboard = Some(arboard::Clipboard::new()?)
         }
-        let clipboard = self.clipboard.as_mut().ok_or("clipboard")?;
+        Ok(self.clipboard.as_mut().ok_or("clipboard")?)
+    }
+    fn transfer(&mut self, a: Act, source: Source) -> Result<()> {
+        const LIMIT: usize = 1 << 20;
         if a == Paste {
-            let value = clipboard.get_text()?;
+            let value = self.clipboard()?.get_text()?;
             if value.len() > LIMIT || value.contains('\0') {
                 return Err("unsupported paste".into());
             }
@@ -245,7 +244,11 @@ impl App<'_, '_> {
             if value.is_empty() {
                 return Ok(());
             }
-            clipboard.set_text(value)?;
+            // Native NUL-terminated formats can silently truncate a successful write.
+            if value.contains('\0') {
+                return Err("unsupported copy".into());
+            }
+            self.clipboard()?.set_text(value)?;
             if a == Cut {
                 self.editor.call("editor.text.delete", Arg::None, source)?
             }
@@ -312,7 +315,7 @@ impl App<'_, '_> {
             About => self.ui.open(Overlay::Info),
             Cancel => {}
             Dismiss => {
-                self.ui.notice = None;
+                self.ui.clear_notice();
                 self.ui.focus = None
             }
             Stop => {
@@ -341,7 +344,8 @@ impl App<'_, '_> {
                         .exclusive()?
                         .add_root(g, &p, Rules::default())?;
                     self.ui.folder = true;
-                    self.ui.notify("Folder added • restricted access", false)
+                    self.ui
+                        .notify("Folder added • restricted access", Severity::Info)
                 }
             }
             Save | SaveAs => {
@@ -355,7 +359,7 @@ impl App<'_, '_> {
             Copy | Cut | Paste => {
                 if self.transfer(a, source).is_err() {
                     self.ui
-                        .notify("Clipboard unavailable • text limit 1 MiB", true);
+                        .notify("Clipboard failed • max 1 MiB, no NUL", Severity::Error);
                 }
             }
             Undo | Redo | All | Word | Line | Clear => {
@@ -486,22 +490,18 @@ impl App<'_, '_> {
                     if a != Copy && self.ui.field_mode != EntryMode::Editable {
                         return Ok(());
                     }
-                    if self.clipboard.is_none() {
-                        self.clipboard = Some(arboard::Clipboard::new()?)
-                    }
-                    let clipboard = self.clipboard.as_mut().ok_or("clipboard")?;
                     if a == Paste {
-                        let value = clipboard.get_text()?;
+                        let value = self.clipboard()?.get_text()?;
                         return self.filter("editor.text.insert", Some(&value));
                     }
                     if let Some(r) = self.shell.range.clone().filter(|r| !r.is_empty()) {
-                        clipboard.set_text(
-                            self.shell
-                                .query
-                                .get(r.start.0..r.end.0)
-                                .ok_or("selection")?
-                                .to_owned(),
-                        )?;
+                        let selected = self
+                            .shell
+                            .query
+                            .get(r.start.0..r.end.0)
+                            .ok_or("selection")?
+                            .to_owned();
+                        self.clipboard()?.set_text(selected)?;
                         if a == Cut {
                             self.filter("editor.text.delete", None)?
                         }
@@ -560,9 +560,19 @@ impl App<'_, '_> {
                 return Ok(());
             }
             if matches!(self.ui.focus, Some(Choose(_) | Expand))
-                && matches!(named, Some(K::ArrowDown | K::ArrowUp))
+                && matches!(
+                    named,
+                    Some(K::ArrowDown | K::ArrowUp | K::PageDown | K::PageUp | K::Home | K::End)
+                )
             {
-                self.outline(if named == Some(K::ArrowDown) { 1 } else { -1 });
+                self.outline(match named {
+                    Some(K::Home) => -100000,
+                    Some(K::End) => 100000,
+                    Some(K::PageDown) => 6,
+                    Some(K::PageUp) => -6,
+                    Some(K::ArrowDown) => 1,
+                    _ => -1,
+                });
                 return Ok(());
             }
         }

@@ -6,7 +6,7 @@ use crate::{
     layout::{Font, Layout, Viewport},
     probe::Run,
     stats,
-    ui::{Act, Draw, Menu, Overlay, Rect, Shell, node_id},
+    ui::{Act, Draw, Menu, Overlay, Rect, Severity, Shell, node_id},
     window::App,
 };
 use axiom_core::command::{Registry, Source};
@@ -143,9 +143,17 @@ fn keyboard_and_pointer_use_current_commands() -> Result<()> {
             a.editor.state()?.1.primary().selection.range(),
             axiom_core::Byte(0)..axiom_core::Byte(1)
         );
-        a.ui.notify("Conflict", true);
-        a.ui.notify("Saved", false);
+        a.ui.notify("Conflict", Severity::Error);
+        a.ui.notify("Saved", Severity::Success);
+        a.ui.notify("Write failed", Severity::SaveFailure);
+        for _ in 0..20 {
+            a.ui.notify("Conflict", Severity::Error);
+        }
+        assert_eq!(a.ui.notice.as_ref().map(|n| n.text), Some("Write failed"));
+        a.ui.clear_notice();
         assert_eq!(a.ui.notice.as_ref().map(|n| n.text), Some("Conflict"));
+        a.ui.clear_notice();
+        assert!(a.ui.notice.is_none());
         Ok(())
     })
 }
@@ -212,6 +220,7 @@ fn ui_projection_benchmark() -> Result<()> {
             "notice",
             "progress",
             "semantics",
+            "visible_text",
         ] {
             let mut ns = Vec::with_capacity(1000);
             for i in 0..1000 {
@@ -231,7 +240,7 @@ fn ui_projection_benchmark() -> Result<()> {
                         a.ui.outline.select(i * 97, 100000)
                     }
                     "focus" => a.ui.focus = a.shell.cycle(Some(Act::Editor), i % 2 == 0),
-                    "notice" => a.ui.notify("File saved", false),
+                    "notice" => a.ui.notify("File saved", Severity::Success),
                     "progress" => a.shell.progress = Some(format!("Opening {i}")),
                     _ => a.ui.relative = i % 2 == 0,
                 }
@@ -239,6 +248,9 @@ fn ui_projection_benchmark() -> Result<()> {
                     .build(&mut a.layout, &a.ui, &a.editor, frame, mode == "progress")?;
                 if mode == "semantics" {
                     std::hint::black_box(a.shell.tree(&a.ui));
+                } else if mode == "visible_text" {
+                    let (s, set) = a.editor.state()?;
+                    std::hint::black_box(a.shell.accessible(&a.ui, frame, s, set));
                 }
                 std::hint::black_box(&a.shell.draws);
                 ns.push(t.elapsed().as_nanos() as u64)
@@ -338,6 +350,138 @@ fn field_drag_composition_replaces_selection_at_capacity() -> Result<()> {
         a.ime(Ime::Commit("x".into()))?;
         assert!(a.preedit.is_empty());
         assert_eq!(a.shell.query, "a日b");
+        a.ui.field_mode = crate::ui::EntryMode::Editable;
+        a.route(Key::Named(K::End), None)?;
+        a.mods = winit::keyboard::ModifiersState::SHIFT;
+        a.route(Key::Named(K::Home), None)?;
+        assert_eq!(
+            a.shell.range,
+            Some(axiom_core::Byte(0)..axiom_core::Byte(5))
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn accessible_text_uses_whole_visible_lines_and_current_graphemes() -> Result<()> {
+    use accesskit::Role;
+    fixture(|a| {
+        let line = "é👩🏽‍💻\r\n";
+        let text = format!("{line}{}\n", "w".repeat(300));
+        a.editor.insert(&text)?;
+        a.activate(Act::All, Source::Keyboard)?;
+        project(a)?;
+        let read = |a: &App<'_, '_>| -> Result<_> {
+            let (s, set) = a.editor.state()?;
+            Ok(a.shell
+                .accessible(&a.ui, a.frame.as_ref().ok_or("no frame")?, s, set))
+        };
+        let tree = read(a)?;
+        let runs: Vec<_> = tree
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.role() == Role::TextRun)
+            .collect();
+        assert_eq!(runs.len(), 3);
+        assert_eq!(runs[0].1.value(), Some(line));
+        assert_eq!(runs[0].1.character_lengths(), &[2, 15, 2]);
+        for (_, node) in &runs {
+            let sum = |l: &[u8]| l.iter().map(|&n| usize::from(n)).sum::<usize>();
+            assert_eq!(
+                sum(node.character_lengths()),
+                node.value().ok_or("text")?.len()
+            );
+            assert_eq!(sum(node.word_lengths()), node.character_lengths().len());
+        }
+        let selection = tree
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == node_id(Act::Editor))
+            .and_then(|(_, n)| n.text_selection())
+            .ok_or("selection")?;
+        assert_eq!(selection.anchor.node, runs[0].0);
+        assert_eq!(selection.focus.node, runs[2].0);
+        assert_eq!(selection.focus.character_index, 0);
+        let hidden = |a: &App<'_, '_>| -> Result<bool> {
+            Ok(read(a)?
+                .nodes
+                .iter()
+                .all(|(_, n)| n.role() != Role::TextRun))
+        };
+        a.ui.open(Overlay::Info);
+        project(a)?;
+        assert!(hidden(a)?);
+        a.ui.dismiss();
+        project(a)?;
+        a.editor.insert(&"x".repeat(4097))?;
+        assert!(hidden(a)?);
+        project(a)?;
+        assert!(hidden(a)?);
+        Ok(())
+    })
+}
+
+#[test]
+fn gallery_geometry_paging_validation_and_live_feedback() -> Result<()> {
+    use accesskit::{Invalid, Live, Role};
+    fixture(|a| {
+        a.ui.gallery = true;
+        a.ui.outline.expanded = true;
+        a.ui.focus = Some(Act::Expand);
+        a.route(Key::Named(K::End), None)?;
+        assert_eq!(a.ui.focus, Some(Act::Choose(99999)));
+        a.route(Key::Named(K::PageUp), None)?;
+        assert_eq!(a.ui.focus, Some(Act::Choose(99993)));
+        for scale in [1., 1.25, 1.5, 2., 3.] {
+            for compact in [false, true] {
+                a.ui.outline.compact = compact;
+                a.resize(
+                    PhysicalSize::new((390. * scale) as u32, (480. * scale) as u32),
+                    scale,
+                );
+                project(a)?;
+                let tree = a.shell.tree(&a.ui);
+                assert_eq!(tree.focus, node_id(Act::Choose(99993)));
+                let selected = tree
+                    .nodes
+                    .iter()
+                    .find(|(id, _)| *id == tree.focus)
+                    .ok_or("tree focus")?;
+                assert_eq!(selected.1.position_in_set(), Some(99994));
+                assert_eq!(selected.1.is_selected(), Some(true));
+                for item in &a.shell.items {
+                    let Rect(x, y, w, h) = item.rect;
+                    assert!(
+                        x >= 0.
+                            && y >= 0.
+                            && x + w <= a.shell.width as f32 + 0.5
+                            && y + h <= a.shell.height as f32 + 0.5
+                    );
+                    assert_eq!(a.shell.hit(x + w * 0.5, y + h * 0.5), Some(item.action));
+                }
+            }
+        }
+        a.ui.focus = Some(Act::Filter);
+        a.filter("editor.text.insert", Some("Құжат • документ مرحبا"))?;
+        a.ui.notify("Write failed", Severity::SaveFailure);
+        project(a)?;
+        let tree = a.shell.tree(&a.ui);
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(id, n)| *id == node_id(Act::Filter) && n.invalid() == Some(Invalid::True))
+        );
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(_, n)| n.role() == Role::Alert && n.live() == Some(Live::Assertive))
+        );
+        assert!(
+            !a.shell
+                .items
+                .iter()
+                .any(|item| matches!(item.action, Act::Choose(_)))
+        );
         Ok(())
     })
 }
