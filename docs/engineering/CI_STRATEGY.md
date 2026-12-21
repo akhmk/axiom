@@ -1,6 +1,6 @@
 # CI strategy
 
-`ci.yml` checks pull requests to `main` and pushes to `main`. It runs independent native GitHub runners for Windows x64 MSVC (`windows-2025`), Linux x64 GNU (`ubuntu-24.04`), and macOS arm64 (`macos-15`). It verifies the host triple, reviewed direct dependency graph and buffer smoke workload. The Linux lane also tests the Rust 1.85.0 floor. Passing results refer only to the exact revision and runners used.
+`ci.yml` checks pushes to `main` and pull requests targeting `main` or the Phase 05 branch for stacked cursor review. It runs independent native GitHub runners for Windows x64 MSVC (`windows-2025`), Linux x64 GNU (`ubuntu-24.04`), and macOS arm64 (`macos-15`). It verifies the host triple, reviewed direct dependency graph and buffer and cursor smoke workloads. The Linux lane also tests the Rust 1.85.0 floor in both feature configurations. Passing results refer only to the exact revision and runners used.
 
 ```text
 cargo fetch --locked
@@ -13,6 +13,8 @@ cargo check --workspace --no-default-features --locked --offline
 cargo check --workspace --all-features --locked --offline
 cargo build --workspace --release --locked --offline
 cargo +1.85.0 test --workspace --locked --offline
+cargo +1.85.0 test --workspace --all-features --locked --offline
+cargo run --release --locked --offline -p axiom-bench --features buffer -- cursor smoke
 cargo deny --locked check
 ```
 

@@ -1,6 +1,8 @@
 //! Local AXIOM performance tools. See docs/engineering/BENCHMARKING.md.
 #[cfg(feature = "buffer")]
 mod buffer;
+#[cfg(feature = "buffer")]
+mod cursor;
 mod fixture;
 mod measure;
 mod platform;
@@ -25,12 +27,16 @@ fn run(args: &[String]) -> io::Result<()> {
         ["--help"] | ["-h"] | [] => {
             println!("{HELP}");
             #[cfg(feature = "buffer")]
-            println!("axiom-bench buffer [stress|memory|smoke]");
+            println!("axiom-bench buffer [stress|memory|smoke]\naxiom-bench cursor [smoke|stress]");
         }
         #[cfg(feature = "buffer")]
         ["buffer"] => buffer::run("standard")?,
         #[cfg(feature = "buffer")]
         ["buffer", mode @ ("stress" | "memory" | "smoke")] => buffer::run(mode)?,
+        #[cfg(feature = "buffer")]
+        ["cursor"] => cursor::run("standard")?,
+        #[cfg(feature = "buffer")]
+        ["cursor", mode @ ("stress" | "smoke")] => cursor::run(mode)?,
         ["run", out, n] | ["run", out, n, "controlled"] => {
             let n: usize = n.parse().map_err(|_| invalid())?;
             if !(1..=1000).contains(&n) {

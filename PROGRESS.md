@@ -1,9 +1,18 @@
 # AXIOM • handoff, 2026-12-19
 
 
-**Phase 05 audit on Windows x64. Awaiting review.** No Phase 06 work started.
+**Phase 06 implemented and tested locally on Windows x64. Awaiting review.** Phase 07 has not started.
 
-## Phase 05 audit of [PR #5](https://github.com/akhmk/axiom/pull/5)
+## Phase 06 handoff
+
+- The owner authorized Phase 06 while [PR #5](https://github.com/akhmk/axiom/pull/5) was open. Its pushed tip 4bf7515 passed [native and dependency CI](https://github.com/akhmk/axiom/actions/runs/50512453469). Main f49e131 lacks the buffer. Stacked `feature/phase-06-cursor-engine` on 4bf7515 without merging. Review the parent first and recheck ancestry before integration.
+- Rechecked the Phase 05 short-line paste signal on isolated a46f14a and 4bf7515 trees with the same 4bf7515 runner, restricted to 100 MiB short lines and 100 paste samples per session, affinity mask 1, AB then BA. Median/p95 µs for A were 275.7/405.1 and 269.15/353.7, B 266.25/313.3 and 273.7/335.5. No consistent 5% increase. Conditions remain uncontrolled.
+- c5386d2 implements per-view selections, logical navigation, literal occurrences, atomic plans and remapping. 6edaa5a adds [cursor measurements, optimization and test reproduction](docs/engineering/CURSOR_ENGINE.md), native smoke and stacked PR validation. No new workspace dependency. No visual layout, command registry or history implementation.
+- Passed `cargo fmt --all -- --check`, locked offline workspace checks including no-default and all features, strict all-target Clippy, release builds, rustdoc and doc tests. Default and all-feature workspace suites passed 47 and 48 tests respectively on Rust 1.100.1 and 1.85.0. Checked the dependency tree, CLI help/version and three-process smoke with validation and self-comparison. Both buffer and cursor smoke passed. `cargo deny --locked check` and actionlint passed.
+- Separate release runs passed 853 Unicode cases, 128 MiB admission, 10,000 buffer histories, 65,536 cursor admission/deletion and 10,000 cursor histories. The final coverage-guided run completed 34,937 inputs in 61 s. Standard and stress benchmarks, paired repeats and isolated allocation counts passed their correctness checks. The 10,000-cursor workload exceeds the large-file latency target. No sanitizer, controlled baseline, non-Windows performance or platform accessibility run.
+- Check hosted results on the exact Phase 06 head. Next gate is review of both stacked changes. Phase 07 requires separate authorization. Keep the logical view independent of future visual x, layout generations and command authority.
+
+## Historical Phase 05 audit of [PR #5](https://github.com/akhmk/axiom/pull/5)
 
 - Confirmed draft head `feature/phase-05-text-buffer` at a46f14a, base f49e131 and the reviewed Phase 01/02 ancestry against origin. [GitHub validation](https://github.com/akhmk/axiom/actions/runs/50508815593) passed Windows x64, Linux x64 including Rust 1.85, macOS arm64 and dependency policy for **a46f14a**. The follow-up changes below have local evidence only.
 - Reviewed the original Phase 05 brief. Mixed batches rebuilt identical ranges even though the delta excluded them. Filtered after overlap checks and reserved exact delta capacity. Added adjacent CRLF, unchanged-range and touched-line checks. Corrected memory workload positions and extended 1 MiB sampling. See [allocation, fuzz and performance results](docs/engineering/TEXT_BUFFER.md) and [isolated reproduction](experiments/phase-05/README.md).

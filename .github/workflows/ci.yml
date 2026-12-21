@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feature/phase-05-text-buffer]
 
 permissions:
   contents: read
@@ -72,6 +72,7 @@ jobs:
           cargo check --workspace --all-features --locked --offline
       - run: cargo build --workspace --release --locked --offline
       - run: cargo run --locked --offline --release -p axiom-bench --features buffer -- buffer smoke
+      - run: cargo run --locked --offline --release -p axiom-bench --features buffer -- cursor smoke
       - name: Native process and resource smoke (no latency threshold)
         shell: pwsh
         run: |
@@ -90,6 +91,7 @@ jobs:
           RUSTFLAGS: -D warnings
         run: |
           rustup toolchain install 1.85.0 --profile minimal --no-self-update
+          cargo +1.85.0 test --workspace --all-features --locked --offline
           cargo +1.85.0 test --workspace --locked --offline
 
   supply-chain:

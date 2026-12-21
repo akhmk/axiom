@@ -7,7 +7,7 @@ Phase 04 [measurement infrastructure](../engineering/BENCHMARKING.md) exercises 
 |PRD|Stage|Owner and ADR|Dependency|Security constraint|Performance focus|Acceptance and verification|
 |---|---|---|---|---|---|---|
 |00|M2|Text 03,04|E1|Read-only unsupported encoding|Edit and snapshot costs|10k histories, exact untouched save, differential test|
-|01|M2|Core 03,04,07|Unicode corpus|Validate spans before mutation|Seek and boundary scan|Segmentation conformance and deterministic overlap/undo properties|
+|01|M2|Core 03,04,07|Unicode corpus|Validate versions, view and spans before mutation|Seek, boundary scan and cursor scaling|[Phase 06](../engineering/CURSOR_ENGINE.md) grapheme, overlap, remap and atomicity tests. Undo remains Phase 08.|
 |02|M2|Storage 09,14|E2|Preserve drafts and third states|5 s draft target|Interrupt every transition, reopen or expose conflict|
 |03|M3|Platform 02,06|E3|Bound input and device lifetime|Frame and idle targets|Three OS families plus X11/Wayland, composition, bidi, DPI and loss E2E|
 |04|M3|Interaction 06,07|Assistive adapters|Consent accessible in trusted UI|Viewport and text queries|Keyboard, pointer and NVDA/VoiceOver/Orca tasks at 200%|

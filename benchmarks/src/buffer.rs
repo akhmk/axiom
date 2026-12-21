@@ -80,13 +80,13 @@ fn memory() -> Result<()> {
     observe("released", b.view())
 }
 use std::io::Read;
-struct Case<'a> {
-    kind: &'a str,
-    size: usize,
-    end: Instant,
+pub(crate) struct Case<'a> {
+    pub(crate) kind: &'a str,
+    pub(crate) size: usize,
+    pub(crate) end: Instant,
 }
 impl Case<'_> {
-    fn measure<T>(
+    pub(crate) fn measure<T>(
         &self,
         name: &str,
         n: usize,

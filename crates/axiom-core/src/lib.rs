@@ -16,6 +16,7 @@
 #[cfg(test)]
 use proptest as _;
 use std::sync::atomic::{AtomicU64, Ordering};
+pub mod cursor;
 mod edit;
 mod snapshot;
 pub use edit::{Affinity, Change, ChangeSet, Edit, TextBuffer};
@@ -90,6 +91,16 @@ pub enum Error {
     SplitScalar(Byte),
     /// Between CR and LF.
     SplitCrLf(Byte),
+    /// Interactive endpoint inside an extended grapheme.
+    SplitGrapheme(Byte),
+    /// Missing identity, empty set, invalid primary or mismatched payload count.
+    InvalidSelection,
+    /// The view has changed since the edit was planned.
+    StaleSelection,
+    /// Invalid motion count or unsupported logical column.
+    InvalidMovement,
+    /// An occurrence search needs a nonempty literal.
+    EmptyPattern,
     /// Index past the final logical line.
     InvalidLine(Line),
     /// Outside the line content.
