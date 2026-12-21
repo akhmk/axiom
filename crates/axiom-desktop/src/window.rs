@@ -30,6 +30,8 @@ use axiom_core::command::Source;
 #[derive(Default)]
 struct Schedule {
     pending: bool,
+    startup_wake: Option<Instant>,
+    startup_retries: u8,
     occluded: bool,
     suspended: bool,
     invalid_size: bool,
@@ -57,9 +59,32 @@ impl Schedule {
     }
     fn restart(&mut self) {
         self.pending = false;
+        self.startup_wake = None;
+        self.startup_retries = 0;
         self.failures = 0;
         self.paused = false;
         self.retry = None;
+    }
+    // Redraw requests can be coalesced during window creation. A pending bit
+    // alone is not evidence that the event loop will deliver another frame.
+    fn first_frame_wake(&mut self, now: Instant, waiting: bool) -> Option<Instant> {
+        if !waiting || !self.ready() || self.startup_retries >= 3 {
+            self.startup_wake = None;
+            return None;
+        }
+        if self.startup_wake.is_some_and(|t| t <= now) {
+            self.pending = false;
+            self.startup_retries += 1;
+            self.startup_wake = None;
+            if self.startup_retries == 3 {
+                return None;
+            }
+        }
+        Some(
+            *self
+                .startup_wake
+                .get_or_insert(now + Duration::from_millis(250 << self.startup_retries)),
+        )
     }
 }
 pub struct App<'a, 'r> {
@@ -701,7 +726,13 @@ impl ApplicationHandler<accesskit_winit::Event> for App<'_, '_> {
             let deadline = self.editor.start + Duration::from_secs(60);
             if now >= deadline {
                 self.failed = true;
-                eprintln!("probe deadline expired");
+                eprintln!(
+                    "probe deadline expired presented={} ready={} pending={} retries={}",
+                    self.run.has_presented(),
+                    self.schedule.ready(),
+                    self.schedule.pending,
+                    self.schedule.startup_retries
+                );
                 el.exit();
                 return;
             }
@@ -769,6 +800,14 @@ impl ApplicationHandler<accesskit_winit::Event> for App<'_, '_> {
                 wake = Some(wake.map_or(t, |d| t.min(d)))
             }
         }
+        let waiting =
+            self.window.is_some() && self.bootstrap.is_none() && !self.run.has_presented();
+        if let Some(t) = self.schedule.first_frame_wake(now, waiting) {
+            wake = Some(wake.map_or(t, |d| d.min(t)));
+        }
+        if waiting {
+            self.request()
+        }
         if self.focus
             && self.ui.focus.is_none()
             && !self.ui.welcome
@@ -799,6 +838,38 @@ mod tests {
         runtime::{Limits, Runtime},
     };
 
+    #[test]
+    fn lost_first_redraw_has_bounded_retries_and_no_idle_timer() {
+        let mut s = Schedule {
+            pending: true,
+            ..Default::default()
+        };
+        let mut now = Instant::now();
+        let mut deadline = s.first_frame_wake(now, true);
+        for delay in [250, 500, 1000] {
+            now += Duration::from_millis(delay);
+            assert_eq!(deadline, Some(now));
+            assert_eq!(
+                s.first_frame_wake(now - Duration::from_millis(1), true),
+                deadline
+            );
+            assert!(s.pending);
+            deadline = s.first_frame_wake(now, true);
+            assert!(!s.pending);
+            s.pending = true;
+        }
+        assert_eq!(deadline, None);
+        assert_eq!(s.first_frame_wake(now + Duration::from_secs(3), true), None);
+        assert!(s.pending);
+        s.restart();
+        assert!(s.first_frame_wake(now, true).is_some());
+        s.occluded = true;
+        assert_eq!(s.first_frame_wake(now, true), None);
+        s.occluded = false;
+        assert!(s.first_frame_wake(now, true).is_some());
+        assert_eq!(s.first_frame_wake(now, false), None);
+        assert_eq!(s.startup_wake, None);
+    }
     #[test]
     fn retry_does_not_unhide_an_unavailable_surface() {
         let mut s = Schedule {
