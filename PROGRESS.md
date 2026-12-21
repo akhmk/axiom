@@ -1,9 +1,17 @@
-# AXIOM • handoff, 2026-12-19
+# AXIOM • handoff, 2026-12-20
 
 
-**Phase 06 implemented and tested locally on Windows x64. Awaiting review.** Phase 07 has not started.
+**Phase 07 headless command dispatch implemented. Review the stack before integration. Phase 08 has not started.**
 
-## Phase 06 handoff
+## Phase 07 handoff
+
+- The owner authorized continuation while [PR #5](https://github.com/akhmk/axiom/pull/5) and [PR #6](https://github.com/akhmk/axiom/pull/6) were open. Both tips passed hosted validation, including [Phase 06 at d9beb24](https://github.com/akhmk/axiom/actions/runs/50514515520). Main f49e131 lacks those prerequisites. Stacked `feature/phase-07-command-engine` on d9beb24. No merge or history rewrite.
+- f167766 added 53 typed commands, grants, stamped plans, history receipts, replay, modes and input resolution. ba9f4db added the benchmark and CI smoke. 1c0b9f2 checks grants before key precedence and adds cancellable one-shot completion. See [contract, measurements and reproduction](docs/engineering/COMMANDS.md). No dependency or CLI change.
+- Local Windows x64 passed formatting, locked offline workspace checks across features, strict Clippy on all targets, rustdoc, release builds, feature graph, CLI help/version, three-process validation and comparison, plus buffer, cursor and command smoke. Cargo deny checked advisories, licenses, sources and bans. Actionlint passed.
+- Rust 1.100.1 and 1.85.0 each passed 58 tests with `cargo test --workspace --locked --offline` and 59 with `--all-features`. Separate release checks passed the Unicode corpus, 128 MiB admission, 65,536-cursor limit and 10,000 generated histories each for buffer and cursor. The command suite includes two 512-case properties. The final isolated libFuzzer run completed 141,261 inputs in 61 seconds. No sanitizer, native input testing, controlled performance baseline or external execution.
+- Verify hosted results for the exact head. Review #5, #6 and the command change in sequence. Recheck ancestry and retarget after parent integration. Keep history receipts bounded and host-private. Phase 08 needs separate authorization.
+
+## Historical Phase 06 handoff
 
 - The owner authorized Phase 06 while [PR #5](https://github.com/akhmk/axiom/pull/5) was open. Its pushed tip 4bf7515 passed [native and dependency CI](https://github.com/akhmk/axiom/actions/runs/50512453469). Main f49e131 lacks the buffer. Stacked `feature/phase-06-cursor-engine` on 4bf7515 without merging. Review the parent first and recheck ancestry before integration.
 - Rechecked the Phase 05 short-line paste signal on isolated a46f14a and 4bf7515 trees with the same 4bf7515 runner, restricted to 100 MiB short lines and 100 paste samples per session, affinity mask 1, AB then BA. Median/p95 µs for A were 275.7/405.1 and 269.15/353.7, B 266.25/313.3 and 273.7/335.5. No consistent 5% increase. Conditions remain uncontrolled.

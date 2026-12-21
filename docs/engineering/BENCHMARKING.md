@@ -1,5 +1,11 @@
 # Running the Phase 04 tools
 
+## Phase 07 command measurements
+
+Run `cargo build --release --locked --offline -p axiom-bench --features buffer`, then `axiom-bench command` with optional `smoke` or `stress`. Save the full AXIOM-COMMAND 1 stream locally. Use the cursor sampler rules below and require final passed status. Deadline 120 seconds. Select 100 and 1,000 total registry entries by default, 100 for smoke, 10,000 for stress. Pad 53 real definitions with inert synthetic reservations. Labels ending in 100 report nanoseconds per batch of 100 calls. Throughput counts individual calls, whole sequences or inserted carets as appropriate.
+
+Dispatch uses a fresh two-byte document per sample with setup outside the timer. Verify resulting ranges and length. Sequence and macro execute right then left. The multicursor case interleaves one x before each a and checks every byte. Use 1,000 samples except for multicursor (100), smoke (10) and one discarded warmup. See [contract, allocation probe and results](COMMANDS.md). No editor latency inference.
+
 ## Phase 06 cursor measurements
 
 The [cursor workload](../../benchmarks/src/cursor.rs) reuses the buffer feature, monotonic sampler, platform metadata and nearest-rank statistics. [Commands and observations](CURSOR_ENGINE.md) describe release reproduction. AXIOM-CURSOR 1 is separate from CLI results. Each summary gives mixed_COUNT, document bytes, operation, n, median ns, p95 ns, p99 ns and aggregate units per second. Units are affected entries except for occurrences, which uses scanned bytes. The next raw_ns row retains every timed sample in order. Never feed this format to the CLI baseline reader.
