@@ -315,14 +315,24 @@ pub(crate) fn single(f: &File) -> Result<()> {
     Ok(())
 }
 fn read(f: &File, collect: Option<&mut Vec<u8>>) -> Result<Revision> {
-    read_limit(f, collect, RAW)
+    read_limit(f, collect, RAW, |_, _| Ok(()))
 }
-fn read_limit(f: &File, mut collect: Option<&mut Vec<u8>>, limit: u64) -> Result<Revision> {
+fn read_limit(
+    f: &File,
+    mut collect: Option<&mut Vec<u8>>,
+    limit: u64,
+    mut progress: impl FnMut(u64, u64) -> Result<()>,
+) -> Result<Revision> {
     let limit = limit.min(RAW);
     let m = f.metadata()?;
     let (id, links, mode) = info(f)?;
     if m.len() > limit {
         return Err(Error::Limit);
+    }
+    progress(0, m.len())?;
+    if let Some(out) = collect.as_mut() {
+        out.try_reserve_exact(usize::try_from(m.len()).map_err(|_| Error::Limit)?)
+            .map_err(|_| Error::Limit)?;
     }
     let mut reader = f.take(limit + 1);
     let mut hash = Sha256::new();
@@ -340,10 +350,14 @@ fn read_limit(f: &File, mut collect: Option<&mut Vec<u8>>, limit: u64) -> Result
         if size > limit {
             return Err(Error::Limit);
         }
+        if size > m.len() {
+            return Err(Error::Conflict);
+        }
         hash.update(&buf[..n]);
         if let Some(out) = collect.as_mut() {
             out.extend_from_slice(&buf[..n]);
         }
+        progress(size, m.len())?;
     }
     let modified = m.modified()?;
     if size != m.len() || modified != f.metadata()?.modified()? || info(f)? != (id, links, mode) {
@@ -361,26 +375,39 @@ fn read_limit(f: &File, mut collect: Option<&mut Vec<u8>>, limit: u64) -> Result
 }
 /// Revalidate a user-selected regular file including content.
 pub fn revision(p: &Path) -> Result<Revision> {
+    revision_with(p, |_, _| Ok(()))
+}
+fn revision_with(p: &Path, progress: impl FnMut(u64, u64) -> Result<()>) -> Result<Revision> {
     let f = open(p)?;
-    let r = read(&f, None)?;
+    let r = read_limit(&f, None, RAW, progress)?;
     if regular(&open(p)?)? != r.id {
         return Err(Error::Conflict);
     }
     Ok(r)
 }
 pub(crate) fn load(p: &Path, enc: Option<Encoding>) -> Result<(TextBuffer, Encoding, Revision)> {
-    load_limit(p, enc, RAW)
+    load_limit(p, enc, RAW, |_, _| Ok(()))
 }
 pub(crate) fn load_limit(
     p: &Path,
     enc: Option<Encoding>,
     limit: u64,
+    mut progress: impl FnMut(u64, u64) -> Result<()>,
 ) -> Result<(TextBuffer, Encoding, Revision)> {
     let mut v = Vec::new();
-    let r = read_limit(&open(p)?, Some(&mut v), limit)?;
+    // Both passes are bounded by RAW. Report actual I/O, never estimated decode time.
+    let r = read_limit(&open(p)?, Some(&mut v), limit, |n, len| {
+        progress(n, 2 * len)
+    })?;
     let (b, e) = decode(&v, enc)?;
     drop(v);
-    if revision(p)? != r {
+    let checked = revision_with(p, |n, len| {
+        if len != r.size {
+            return Err(Error::Conflict);
+        }
+        progress(r.size + n, 2 * r.size)
+    })?;
+    if checked != r {
         return Err(Error::Conflict);
     }
     Ok((b, e, r))
@@ -525,4 +552,49 @@ impl Stage {
         }
         Ok(r)
     }
+}
+
+#[test]
+fn cancel_each_read_pass_and_reject_a_concurrent_writer() -> Result<()> {
+    let path = std::env::temp_dir()
+        .canonicalize()?
+        .join(format!("axiom-read-{:032x}", random()?));
+    let mut writer = options().create_new(true).write(true).open(&path)?;
+    let size = 96 * 1024;
+    writer.write_all(&vec![b'a'; size])?;
+    let len = size as u64;
+    for start in [0, len] {
+        let mut last = 0;
+        let result = load_limit(&path, None, len, |done, total| {
+            assert_eq!(total, 2 * len);
+            assert!(done >= last && done <= last + 32768);
+            last = done;
+            if done > start {
+                return Err(Error::Cancelled);
+            }
+            Ok(())
+        });
+        assert!(matches!(result, Err(Error::Cancelled)));
+        assert!(last > start && last < start + len);
+    }
+
+    // Modify through the original handle between passes without changing length.
+    let mut halfway = false;
+    let result = load_limit(&path, None, len, |done, _| {
+        if done == len {
+            if halfway {
+                use std::io::Seek;
+                writer.rewind()?;
+                writer.write_all(b"b")?;
+            }
+            halfway = true;
+        }
+        Ok(())
+    });
+    assert!(matches!(result, Err(Error::Conflict)));
+    let id = regular(&writer)?;
+    drop(writer);
+    assert_eq!(regular(&open(&path)?)?, id);
+    fs::remove_file(path)?;
+    Ok(())
 }

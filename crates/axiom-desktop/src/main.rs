@@ -1,4 +1,6 @@
 //! Native AXIOM window and file host.
+mod accessibility;
+mod actions;
 mod editor;
 mod gpu;
 mod layout;
@@ -9,6 +11,10 @@ mod stats;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests;
+mod tokens;
+mod ui;
+#[cfg(test)]
+mod ui_tests;
 mod window;
 
 use axiom_core::command::Registry;
@@ -32,15 +38,39 @@ fn main() -> Result<()> {
     let mut options = Options::default();
     let mut mode = Mode::Interactive;
     let mut path = None;
+    let mut gallery = false;
+    let mut high_contrast = false;
+    let mut language = ui::locale::Language::default();
+    let mut rtl = false;
+    let mut clipboard_probe = false;
     let mut steady = false;
     let mut font = Font::default();
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
         match arg.to_str() {
+            Some("--capture-probe") => {
+                mode = Mode::Smoke;
+                options.capture = true;
+            }
+            Some("--clipboard-probe") => {
+                mode = Mode::Smoke;
+                clipboard_probe = true;
+            }
             Some("--probe") => mode = Mode::Smoke,
             Some("--bench") => mode = Mode::Scroll,
             Some("--busy") => mode = Mode::Busy,
             Some("--many") => mode = Mode::Many,
+            Some("--gallery") => gallery = true,
+            Some("--high-contrast") => high_contrast = true,
+            Some("--rtl") => rtl = true,
+            Some("--lang") => {
+                language = args
+                    .next()
+                    .as_deref()
+                    .and_then(|code| code.to_str())
+                    .and_then(ui::locale::Language::parse)
+                    .ok_or("--lang expects en, ru or kk")?
+            }
             Some("--steady") => steady = true,
             Some("--font") => {
                 font.family = args
@@ -59,6 +89,9 @@ fn main() -> Result<()> {
             _ => return Err("expected a single local file".into()),
         }
     }
+    if (options.capture || clipboard_probe) && mode != Mode::Smoke {
+        return Err("synthetic probe only".into());
+    }
     let fixture = if matches!(mode, Mode::Smoke | Mode::Busy | Mode::Many) {
         if path.is_some() {
             return Err("synthetic probes cannot take a file".into());
@@ -69,8 +102,14 @@ fn main() -> Result<()> {
     } else {
         None
     };
-    let path =
-        std::path::absolute(path.ok_or("usage: axiom-desktop [options] FILE | --probe | --busy")?)?;
+    if gallery && (path.is_some() || mode != Mode::Interactive) {
+        return Err("gallery takes no file".into());
+    }
+    let empty = path.is_none();
+    if empty && mode != Mode::Interactive {
+        return Err("file required".into());
+    }
+    let path = path.map(std::path::absolute).transpose()?;
     let registry = Registry::with_workspace()?;
     let mut workspace = Workspace::new(&registry, 11);
     let mut rt = Runtime::new(Limits::default())?;
@@ -82,7 +121,7 @@ fn main() -> Result<()> {
         None
     };
     let mut host = rt.host(&mut workspace, vault)?;
-    let load = host.load(LOCAL, path, None, None)?;
+    let load = path.map(|p| host.load(LOCAL, p, None, None)).transpose()?;
     // Only the Windows loader runs here. The window owner still chooses a
     // compatible adapter, creates the surface and owns every device generation.
     let mut graphics = None;
@@ -103,12 +142,16 @@ fn main() -> Result<()> {
     let discovery = Instant::now();
     let layout = Layout::new().map_err(|_| "no usable fonts")?;
     eprintln!("font_discovery_us={}", discovery.elapsed().as_micros());
-    let id = host.install(
-        LOCAL,
-        load.wait(Duration::from_secs(30))?
-            .ok_or("file load timeout")?
-            .result?,
-    )?;
+    let id = if let Some(load) = load {
+        host.install(
+            LOCAL,
+            load.wait(Duration::from_secs(30))?
+                .ok_or("file load timeout")?
+                .result?,
+        )?
+    } else {
+        host.exclusive()?.new_document(LOCAL, 0)?
+    };
     let mut editor = Editor { host, id, start };
     if mode == Mode::Many {
         for line in 1..512 {
@@ -122,13 +165,25 @@ fn main() -> Result<()> {
     }
     let mut run = Run::default();
     run.mode = mode;
+    run.clipboard = clipboard_probe;
+    run.fixture = fixture.as_ref().map(Fixture::file);
     if mode == Mode::Busy {
         run.load(&rt, &editor)?
     }
     let view = Viewport::new(960, 640, 1., font).map_err(|_| "font configuration")?;
     let mut app = window::App::new(editor, layout, view, options, steady, run);
     app.bootstrap = bootstrap;
-    let events = EventLoop::new()?;
+    app.ui.welcome = empty && !gallery;
+    app.ui.gallery = gallery;
+    app.shell.high_contrast = high_contrast;
+    app.shell.language = language;
+    app.shell.rtl = rtl;
+    if gallery {
+        app.field = Some(actions::Field::new(&registry)?);
+        app.ui.outline.expanded = true
+    }
+    let events = EventLoop::<accesskit_winit::Event>::with_user_event().build()?;
+    app.proxy = Some(events.create_proxy());
     events.run_app(&mut app)?;
     let failed = app.failed || (app.run.active() && !app.run.done);
     for task in &app.run.work {

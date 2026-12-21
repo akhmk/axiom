@@ -5,7 +5,7 @@ use cosmic_text::PhysicalGlyph;
 use std::ops::Range;
 
 pub type Color = [u8; 4];
-pub const INK: Color = [224, 229, 237, 255];
+pub const INK: Color = crate::tokens::TEXT;
 #[derive(Default, Copy, Clone)]
 pub enum Caret {
     #[default]
@@ -60,7 +60,7 @@ impl Frame {
         if p.focus {
             c.rect(
                 [0., 0., thickness, self.viewport.height as f32],
-                [116, 179, 245, 255],
+                crate::tokens::FOCUS,
             )
         }
         for r in &self.rows {
@@ -95,7 +95,16 @@ impl Frame {
                 }
             };
             for cursor in visible {
-                fill(c, cursor.selection.range(), [53, 86, 126, 255], false)
+                fill(
+                    c,
+                    cursor.selection.range(),
+                    if p.focus {
+                        crate::tokens::SELECT
+                    } else {
+                        crate::tokens::INACTIVE
+                    },
+                    false,
+                )
             }
             for d in p.decorations {
                 fill(c, d.range.start.byte()..d.range.end.byte(), d.color, true)

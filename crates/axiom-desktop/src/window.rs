@@ -1,4 +1,5 @@
 //! Native event-loop owner. Only dirty views, OS damage and due timers request frames.
+use crate::ui::locale::Msg;
 use crate::{
     Result,
     editor::Editor,
@@ -21,10 +22,55 @@ use winit::{
     window::{Window, WindowId},
 };
 
-const BLINK: Duration = Duration::from_millis(550);
+use crate::{
+    actions::{Field, Loading},
+    tokens::BLINK,
+    ui::{Act, Overlay, Severity, Shell, State},
+};
+use axiom_core::command::Source;
+/// Preserve text, AltGr, dead keys and ASCII layout shortcuts. When the active
+/// layout produces a non-Latin letter, resolve only known Ctrl/Cmd shortcuts.
+pub(crate) fn shortcut_key(
+    key: Key,
+    physical: winit::keyboard::PhysicalKey,
+    mods: ModifiersState,
+) -> Key {
+    use winit::keyboard::{KeyCode::*, PhysicalKey};
+    let command = if cfg!(target_os = "macos") {
+        mods.super_key()
+    } else {
+        mods.control_key()
+    };
+    if !command
+        || mods.alt_key()
+        || !matches!(&key, Key::Character(s) if !s.is_ascii() && s.chars().count()==1 && s.chars().all(char::is_alphabetic))
+    {
+        return key;
+    }
+    let PhysicalKey::Code(code) = physical else {
+        return key;
+    };
+    let letter = match code {
+        KeyA => "a",
+        KeyC => "c",
+        KeyN => "n",
+        KeyO => "o",
+        KeyQ => "q",
+        KeyS => "s",
+        KeyV => "v",
+        KeyW => "w",
+        KeyX => "x",
+        KeyY => "y",
+        KeyZ => "z",
+        _ => return key,
+    };
+    Key::Character(letter.into())
+}
 #[derive(Default)]
 struct Schedule {
     pending: bool,
+    startup_wake: Option<Instant>,
+    startup_retries: u8,
     occluded: bool,
     suspended: bool,
     invalid_size: bool,
@@ -52,9 +98,32 @@ impl Schedule {
     }
     fn restart(&mut self) {
         self.pending = false;
+        self.startup_wake = None;
+        self.startup_retries = 0;
         self.failures = 0;
         self.paused = false;
         self.retry = None;
+    }
+    // Redraw requests can be coalesced during window creation. A pending bit
+    // alone is not evidence that the event loop will deliver another frame.
+    fn first_frame_wake(&mut self, now: Instant, waiting: bool) -> Option<Instant> {
+        if !waiting || !self.ready() || self.startup_retries >= 3 {
+            self.startup_wake = None;
+            return None;
+        }
+        if self.startup_wake.is_some_and(|t| t <= now) {
+            self.pending = false;
+            self.startup_retries += 1;
+            self.startup_wake = None;
+            if self.startup_retries == 3 {
+                return None;
+            }
+        }
+        Some(
+            *self
+                .startup_wake
+                .get_or_insert(now + Duration::from_millis(250 << self.startup_retries)),
+        )
     }
 }
 pub struct App<'a, 'r> {
@@ -73,10 +142,19 @@ pub struct App<'a, 'r> {
     focus: bool,
     blink: bool,
     next: Instant,
-    steady: bool,
-    preedit: String,
-    mods: ModifiersState,
-    pointer: Option<(f32, f32)>,
+    pub(crate) steady: bool,
+    pub ui: State,
+    pub shell: Shell,
+    pub proxy: Option<winit::event_loop::EventLoopProxy<accesskit_winit::Event>>,
+    adapter: Option<accesskit_winit::Adapter>,
+    pub(crate) clipboard: Option<arboard::Clipboard>,
+    pub(crate) loading: Option<Loading>,
+    pub(crate) after_save: Option<(Act, Source)>,
+    pub(crate) quit: bool,
+    pub field: Option<Field<'r>>,
+    pub(crate) preedit: String,
+    pub(crate) mods: ModifiersState,
+    pub(crate) pointer: Option<(f32, f32)>,
     follow: bool,
     caret: Caret,
 }
@@ -106,6 +184,15 @@ impl<'a, 'r> App<'a, 'r> {
             blink: true,
             next: Instant::now() + BLINK,
             steady,
+            ui: State::default(),
+            shell: Shell::default(),
+            proxy: None,
+            adapter: None,
+            clipboard: None,
+            loading: None,
+            after_save: None,
+            quit: false,
+            field: None,
             preedit: String::new(),
             mods: ModifiersState::empty(),
             pointer: None,
@@ -124,7 +211,7 @@ impl<'a, 'r> App<'a, 'r> {
     fn status(&self, note: &str) {
         if let Some(w) = &self.window {
             let dirty = if self.editor.dirty() {
-                " • unsaved"
+                self.shell.language.text(Msg::Unsaved)
             } else {
                 ""
             };
@@ -134,33 +221,38 @@ impl<'a, 'r> App<'a, 'r> {
     pub(crate) fn resize(&mut self, size: PhysicalSize<u32>, scale: f64) {
         self.schedule.pending = false;
         self.schedule.invalid_size = true;
+        self.ui.selecting = None;
         if size.width == 0 || size.height == 0 {
             return;
         }
+        self.shell.resize(size.width, size.height, scale as f32);
+        self.ui.pressed = None;
+        self.ui.drag = None;
+        self.shell.items.clear();
         if !valid_size(size.width, size.height)
             || self
                 .view
                 .resize(
-                    size.width,
-                    size.height,
+                    self.shell.editor.2 as u32,
+                    self.shell.editor.3 as u32,
                     scale as f32,
                     self.view.font.clone(),
                 )
                 .is_err()
         {
-            self.status("Unsupported viewport");
+            self.status(self.shell.language.text(Msg::Viewport));
             return;
         }
         self.schedule.invalid_size = false;
         self.follow = false;
         self.request()
     }
-    fn changed(&mut self) {
+    pub(crate) fn changed(&mut self) {
         self.follow = true;
         self.blink = true;
         self.next = Instant::now() + BLINK;
         self.status(if self.editor.host.busy() {
-            "Saving…"
+            self.shell.language.text(Msg::Saving)
         } else {
             ""
         });
@@ -190,9 +282,27 @@ impl<'a, 'r> App<'a, 'r> {
         }
         Ok(())
     }
-    fn ime(&mut self, event: Ime) -> Result<()> {
+    pub(crate) fn ime(&mut self, event: Ime) -> Result<()> {
+        self.ui.selecting = None;
         self.preedit.clear();
         self.request();
+        if self.loading.is_some() || self.ui.overlay.is_some() {
+            return Ok(());
+        }
+        if self.ui.focus == Some(Act::Filter) {
+            if self.ui.field_mode != crate::ui::EntryMode::Editable {
+                return Ok(());
+            }
+            match event {
+                Ime::Commit(s) => self.filter("editor.text.insert", Some(&s))?,
+                Ime::Preedit(s, _) if s.len() <= 256 => self.preedit = s,
+                _ => {}
+            }
+            return Ok(());
+        }
+        if self.ui.focus.is_some() || self.ui.gallery || self.ui.welcome {
+            return Ok(());
+        }
         match event {
             Ime::Commit(s) if !s.is_empty() => {
                 self.editor.insert(&s)?;
@@ -310,13 +420,18 @@ impl<'a, 'r> App<'a, 'r> {
         }
         self.follow = false;
         let frame = self.frame.as_ref().ok_or(Fault::Layout)?;
-        if let Some((x, y)) = frame.point(set.primary().selection.head.byte) {
-            w.set_ime_cursor_area(
-                PhysicalPosition::new(x as i32, y as i32),
-                PhysicalSize::new(2u32, self.view.height_px() as u32),
-            );
+        if self.ui.focus.is_none() && !self.ui.gallery && !self.ui.welcome {
+            if let Some((x, y)) = frame.point(set.primary().selection.head.byte) {
+                w.set_ime_cursor_area(
+                    PhysicalPosition::new(
+                        (x + self.shell.editor.0) as i32,
+                        (y + self.shell.editor.1) as i32,
+                    ),
+                    PhysicalSize::new(2u32, self.view.height_px() as u32),
+                );
+            }
         }
-        let preedit = if self.preedit.is_empty() {
+        let preedit = if self.ui.focus.is_some() || self.preedit.is_empty() {
             None
         } else {
             self.layout
@@ -326,18 +441,52 @@ impl<'a, 'r> App<'a, 'r> {
         };
         let paint = Paint {
             set,
-            focus: self.focus || self.run.active(),
+            focus: (self.focus || self.run.active())
+                && self.ui.focus.is_none()
+                && !self.ui.welcome
+                && !self.ui.gallery,
             blink: self.blink,
             caret: self.caret,
             decorations: &[],
             preedit: preedit.as_ref(),
         };
+        self.shell.composition = if self.ui.focus == Some(Act::Filter) {
+            self.preedit.clone()
+        } else {
+            String::new()
+        };
+        self.shell.blink = !self.steady;
+        self.shell.capture = self.run.capture_step(self.options.capture);
+        let ui_start = Instant::now();
+        self.shell
+            .build(
+                &mut self.layout,
+                &self.ui,
+                &self.editor,
+                frame,
+                self.loading.is_some(),
+            )
+            .map_err(|_| Fault::Layout)?;
+        if let Some(crate::ui::Rect(x, y, width, height)) = self.shell.ime_rect {
+            w.set_ime_cursor_area(
+                PhysicalPosition::new(x as i32, y as i32),
+                PhysicalSize::new(width.ceil() as u32, height.ceil() as u32),
+            );
+        }
+        if self.run.active() && self.run.ui_times.len() < 256 {
+            self.run.ui_times.push(ui_start.elapsed().as_nanos() as u64)
+        }
         let layout = t.elapsed();
-        let m = self
-            .gpu
-            .as_mut()
-            .ok_or(Fault::Device)?
-            .draw(w, &mut self.layout, frame, &paint)?;
+        let m = self.gpu.as_mut().ok_or(Fault::Device)?.draw(
+            w,
+            &mut self.layout,
+            frame,
+            &paint,
+            &self.shell,
+        )?;
+        if let Some(a) = &mut self.adapter {
+            a.update_if_active(|| self.shell.accessible(&self.ui, frame, s, set))
+        }
         self.run
             .sample(t, layout, m, frame.rows.len(), misses, self.editor.start);
         Ok(())
@@ -352,6 +501,7 @@ impl<'a, 'r> App<'a, 'r> {
             // A prepared frame may not have reached the surface.
             let first = !self.run.has_presented();
             self.frame = None;
+            self.shell.items.clear();
             if self.schedule.fail(Instant::now(), e) {
                 self.gpu = None
             }
@@ -359,7 +509,7 @@ impl<'a, 'r> App<'a, 'r> {
                 self.run.expect_loss = false;
                 return;
             }
-            self.status("Graphics unavailable • F5 retry • Ctrl/Cmd+S save");
+            self.status(self.shell.language.text(Msg::Graphics));
             if self.run.active() || !self.editor.dirty() && self.schedule.paused && first {
                 self.failed = true;
                 el.exit()
@@ -381,15 +531,23 @@ impl<'a, 'r> App<'a, 'r> {
     fn event(&mut self, el: &ActiveEventLoop, event: WindowEvent) -> Result<()> {
         match event {
             WindowEvent::CloseRequested => {
-                if self.editor.host.busy() {
-                    self.status("Waiting for storage")
-                } else if self.editor.dirty() {
-                    self.status("Save first or Ctrl/Cmd+Shift+Q to discard")
-                } else {
-                    el.exit()
+                if self.loading.is_some() {
+                    self.activate(Act::Stop, Source::Keyboard)?
+                } else if self.editor.host.busy() {
+                    self.status(self.shell.language.text(Msg::Waiting))
+                } else if !matches!(self.ui.overlay, Some(Overlay::Confirm(_))) {
+                    self.activate(Act::Quit, Source::Keyboard)?
                 }
             }
             WindowEvent::Focused(f) => {
+                self.ui.selecting = None;
+                self.ui.drag = None;
+                self.ui.pressed = None;
+                self.ui.tip = None;
+                self.ui.hover = None;
+                if !f && matches!(self.ui.overlay, Some(Overlay::Popup(..))) {
+                    self.ui.dismiss()
+                }
                 self.focus = f;
                 self.preedit.clear();
                 self.mods = ModifiersState::empty();
@@ -398,6 +556,7 @@ impl<'a, 'r> App<'a, 'r> {
                 self.request()
             }
             WindowEvent::Occluded(hidden) => {
+                self.ui.selecting = None;
                 self.schedule.occluded = hidden;
                 self.schedule.pending = false;
                 if !hidden {
@@ -415,45 +574,44 @@ impl<'a, 'r> App<'a, 'r> {
                 }
             }
             WindowEvent::RedrawRequested => self.draw(el),
-            _ if self.run.active() || self.bootstrap.is_some() => {}
+            _ if self.run.active() || self.bootstrap.is_some() || self.quit => {}
             WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
             WindowEvent::Ime(e) => self.ime(e)?,
             WindowEvent::KeyboardInput {
                 event: k,
                 is_synthetic: false,
                 ..
-            } if k.state == ElementState::Pressed => {
-                if k.logical_key
-                    .to_text()
-                    .is_some_and(|t| t.eq_ignore_ascii_case("q"))
-                    && self.mods.shift_key()
-                    && (if cfg!(target_os = "macos") {
-                        self.mods.super_key()
-                    } else {
-                        self.mods.control_key()
-                    })
-                    && !self.editor.host.busy()
-                    && self.preedit.is_empty()
-                {
-                    el.exit()
-                } else {
-                    self.key(k.logical_key, k.text.as_deref(), self.mods)?
-                }
-            }
+            } if k.state == ElementState::Pressed => self.route(
+                shortcut_key(k.logical_key, k.physical_key, self.mods),
+                k.text.as_deref(),
+            )?,
             WindowEvent::CursorMoved { position, .. } => {
-                self.pointer = Some((position.x as f32, position.y as f32))
-            }
-            WindowEvent::CursorLeft { .. } => self.pointer = None,
-            WindowEvent::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Left,
-                ..
-            } if self.preedit.is_empty() => {
-                if let Some((x, y)) = self.pointer {
-                    self.click(x, y, self.mods.alt_key())?
+                if !self.schedule.ready() {
+                    self.ui.selecting = None;
                 }
+                self.motion(position.x as f32, position.y as f32)?
             }
-            WindowEvent::MouseWheel { delta, .. } => {
+            WindowEvent::CursorLeft { .. } => {
+                self.ui.selecting = None;
+                self.pointer = None;
+                self.ui.hover = None;
+                self.ui.tip = None;
+                self.ui.pressed = None;
+                self.ui.drag = None;
+                self.request()
+            }
+            WindowEvent::MouseInput { state, button, .. }
+                if self.preedit.is_empty() && self.schedule.ready() =>
+            {
+                self.pointer_event(
+                    button == MouseButton::Right,
+                    button == MouseButton::Left,
+                    state == ElementState::Pressed,
+                )?
+            }
+            WindowEvent::MouseWheel { delta, .. }
+                if self.ui.overlay.is_none() && !self.ui.welcome && self.loading.is_none() =>
+            {
                 let (x, y) = match delta {
                     MouseScrollDelta::LineDelta(a, b) => {
                         let d = 3. * self.view.height_px() as f64;
@@ -461,7 +619,9 @@ impl<'a, 'r> App<'a, 'r> {
                     }
                     MouseScrollDelta::PixelDelta(p) => (-p.x, -p.y),
                 };
-                if self.mods.shift_key() {
+                if self.ui.gallery {
+                    self.outline(if y > 0. { 1 } else { -1 })
+                } else if self.mods.shift_key() {
                     self.scroll(x + y, 0.)?
                 } else {
                     self.scroll(x, y)?
@@ -472,13 +632,44 @@ impl<'a, 'r> App<'a, 'r> {
         Ok(())
     }
 }
-impl ApplicationHandler for App<'_, '_> {
+impl ApplicationHandler<accesskit_winit::Event> for App<'_, '_> {
+    fn user_event(&mut self, _: &ActiveEventLoop, event: accesskit_winit::Event) {
+        if self.run.active()
+            || self
+                .window
+                .as_ref()
+                .is_none_or(|w| w.id() != event.window_id)
+        {
+            return;
+        }
+        match event.window_event {
+            accesskit_winit::WindowEvent::InitialTreeRequested => self.request(),
+            accesskit_winit::WindowEvent::ActionRequested(req)
+                if self.schedule.ready() && self.assist(req.target, req.action).is_err() =>
+            {
+                self.ui
+                    .notify(self.shell.language.text(Msg::Unavailable), Severity::Error);
+                self.request()
+            }
+            _ => {}
+        }
+    }
     fn resumed(&mut self, el: &ActiveEventLoop) {
         self.schedule.suspended = false;
         if self.window.is_none() {
             let attrs = Window::default_attributes()
                 .with_title("AXIOM")
-                .with_inner_size(PhysicalSize::new(960, 640));
+                .with_visible(false);
+            let attrs = if self.run.active() {
+                attrs.with_inner_size(PhysicalSize::new(960, 640))
+            } else {
+                attrs
+                    .with_min_inner_size(winit::dpi::LogicalSize::new(
+                        390.,
+                        if self.ui.gallery { 480. } else { 265. },
+                    ))
+                    .with_inner_size(winit::dpi::LogicalSize::new(920., 620.))
+            };
             let Ok(w) = el.create_window(attrs) else {
                 self.failed = true;
                 el.exit();
@@ -491,6 +682,14 @@ impl ApplicationHandler for App<'_, '_> {
                 w.current_monitor()
                     .and_then(|m| m.refresh_rate_millihertz())
             );
+            if let Some(p) = &self.proxy {
+                self.adapter = Some(accesskit_winit::Adapter::with_event_loop_proxy(
+                    el,
+                    &w,
+                    p.clone(),
+                ))
+            }
+            w.set_visible(true);
             w.set_ime_allowed(true);
             self.window = Some(Arc::new(w));
         }
@@ -505,24 +704,78 @@ impl ApplicationHandler for App<'_, '_> {
     }
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         if self.window.as_ref().is_some_and(|w| w.id() == id) {
+            if let (Some(adapter), Some(w)) = (&mut self.adapter, &self.window) {
+                adapter.process_event(w, &event)
+            }
             if let Err(e) = self.event(el, event) {
-                eprintln!("editor action rejected {e}");
-                self.status("Action rejected • see diagnostics")
+                if self.run.active() {
+                    eprintln!("probe event error {e}");
+                    self.failed = true;
+                    el.exit()
+                }
+                self.ui
+                    .notify(self.shell.language.text(Msg::Blocked), Severity::Error);
+                self.request()
             }
         }
     }
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         let now = Instant::now();
+        if self.quit && !self.editor.host.busy() {
+            el.exit();
+            return;
+        }
         let mut wake = None;
+        if self.loading.is_some() {
+            if (!self.run.active() || self.shell.items.iter().any(|i| i.action == Act::Stop))
+                && self.poll_load().is_err()
+            {
+                self.ui
+                    .notify(self.shell.language.text(Msg::OpenFailed), Severity::Error);
+                self.request()
+            }
+            if self.loading.is_some() {
+                wake = Some(now + Duration::from_millis(20))
+            }
+        }
+        if self
+            .ui
+            .notice
+            .as_ref()
+            .and_then(|n| n.expires)
+            .is_some_and(|t| t <= now)
+        {
+            self.ui.clear_notice();
+            self.request()
+        }
+        if self.ui.tip.is_some_and(|t| t <= now) && !self.ui.tooltip_visible {
+            self.ui.tooltip_visible = true;
+            self.request()
+        }
+        for t in [
+            self.ui.notice.as_ref().and_then(|n| n.expires),
+            self.ui.tip.filter(|t| *t > now),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            wake = Some(wake.map_or(t, |d| d.min(t)))
+        }
         if self.run.active() {
             let deadline = self.editor.start + Duration::from_secs(60);
             if now >= deadline {
                 self.failed = true;
-                eprintln!("probe deadline expired");
+                eprintln!(
+                    "probe deadline expired presented={} ready={} pending={} retries={}",
+                    self.run.has_presented(),
+                    self.schedule.ready(),
+                    self.schedule.pending,
+                    self.schedule.startup_retries
+                );
                 el.exit();
                 return;
             }
-            wake = Some(deadline);
+            wake = Some(wake.map_or(deadline, |t| t.min(deadline)));
         }
         if let Some(job) = &self.bootstrap {
             match job.poll() {
@@ -543,17 +796,41 @@ impl ApplicationHandler for App<'_, '_> {
         if self.editor.host.busy() {
             match self.editor.tick() {
                 Err(e) => {
-                    eprintln!("storage failure {e}");
-                    self.status("Save failed • check disk");
+                    self.after_save = None;
+                    self.ui.notify(
+                        self.shell.language.text(Msg::SaveFailed),
+                        Severity::SaveFailure,
+                    );
+                    self.request();
+                    if self.run.active() {
+                        eprintln!("storage failure {e}")
+                    }
+                    self.status(self.shell.language.text(Msg::Disk));
                     if self.run.active() {
                         self.failed = true;
                         el.exit()
                     }
                 }
                 Ok(()) if !self.editor.host.busy() => {
+                    self.shell.saved();
                     self.status("");
-                    if self.run.active() {
-                        self.request()
+                    self.request();
+                    if !self.run.active() {
+                        if self.editor.dirty() {
+                            self.ui
+                                .notify(self.shell.language.text(Msg::Earlier), Severity::Warning)
+                        } else {
+                            self.ui
+                                .notify(self.shell.language.text(Msg::Success), Severity::Success)
+                        }
+                        if let Some((action, source)) = self.after_save.take() {
+                            if !self.editor.dirty() && self.activate(action, source).is_err() {
+                                self.ui.notify(
+                                    self.shell.language.text(Msg::Unavailable),
+                                    Severity::Error,
+                                )
+                            }
+                        }
                     }
                 }
                 _ => wake = Some(now + Duration::from_millis(10)),
@@ -567,7 +844,18 @@ impl ApplicationHandler for App<'_, '_> {
                 wake = Some(wake.map_or(t, |d| t.min(d)))
             }
         }
+        let waiting =
+            self.window.is_some() && self.bootstrap.is_none() && !self.run.has_presented();
+        if let Some(t) = self.schedule.first_frame_wake(now, waiting) {
+            wake = Some(wake.map_or(t, |d| d.min(t)));
+        }
+        if waiting {
+            self.request()
+        }
         if self.focus
+            && self.ui.focus.is_none()
+            && !self.ui.welcome
+            && !self.ui.gallery
             && !self.steady
             && !self.run.active()
             && self.schedule.ready()
@@ -594,6 +882,38 @@ mod tests {
         runtime::{Limits, Runtime},
     };
 
+    #[test]
+    fn lost_first_redraw_has_bounded_retries_and_no_idle_timer() {
+        let mut s = Schedule {
+            pending: true,
+            ..Default::default()
+        };
+        let mut now = Instant::now();
+        let mut deadline = s.first_frame_wake(now, true);
+        for delay in [250, 500, 1000] {
+            now += Duration::from_millis(delay);
+            assert_eq!(deadline, Some(now));
+            assert_eq!(
+                s.first_frame_wake(now - Duration::from_millis(1), true),
+                deadline
+            );
+            assert!(s.pending);
+            deadline = s.first_frame_wake(now, true);
+            assert!(!s.pending);
+            s.pending = true;
+        }
+        assert_eq!(deadline, None);
+        assert_eq!(s.first_frame_wake(now + Duration::from_secs(3), true), None);
+        assert!(s.pending);
+        s.restart();
+        assert!(s.first_frame_wake(now, true).is_some());
+        s.occluded = true;
+        assert_eq!(s.first_frame_wake(now, true), None);
+        s.occluded = false;
+        assert!(s.first_frame_wake(now, true).is_some());
+        assert_eq!(s.first_frame_wake(now, false), None);
+        assert_eq!(s.startup_wake, None);
+    }
     #[test]
     fn retry_does_not_unhide_an_unavailable_surface() {
         let mut s = Schedule {

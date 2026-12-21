@@ -4,6 +4,7 @@ Likelihood and impact H/M/L are ordinal estimates before mitigations, not measur
 
 |Risk|Likelihood / impact|Lead and dependency|Mitigation|Verification or stop signal|
 |---|---|---|---|---|
+|★ Misrouted native action or data loss|M/H|Desktop, ADR 022|Isolate modal focus, validate the action and generation, create only fresh Save As destinations, avoid clipboard polling.|Stop on ambient clipboard reads, stale close, hidden activation, inaccessible choices or unbounded OS latency.|
 |★ Inaccurate hit map or device loss|M/H|Desktop, ADR 021|Reject stale projections and oversized paragraphs. Retain CPU ownership through bounded retries.|Stop adoption on lost edits, inaccessible text, driver failure, or repeated startup and memory overruns. Require E3.|
 |Unresponsive worker or late durable completion|M/H|Host, M2f, ADR 020|Reserve capacity, limit scopes, validate stamped replies and drain the ordered writer.|Block unattended use on ambiguous effects, abandoned receipts or failure to preserve recovery. Measure long OS waits and capture spikes.|
 |Local replacement and recovery|M/H|Storage, host policy and ADR 019|Restrict to approved local paths and private keyed slots. Revalidate before effects. Expose uncertainty.|Stop unattended writes on unverifiable ACLs, hostile paths, replacement mismatch or lost leases. Repeat native crash schedules.|
@@ -11,7 +12,7 @@ Likelihood and impact H/M/L are ordinal estimates before mitigations, not measur
 |★ Scope expansion|H/H|Product M1, PRD|One Rust workflow, explicit deferrals, change budget|Stop additions that cannot name a displaced item and gate|
 |★ Solo capacity|H/H|Lead M1, availability|One active milestone, timebox experiments, recruit reviewer|Review actual days and maintenance reserve every gate. Cut optional scope on two consecutive overruns|
 |★ GUI lock-in|H/H|UI M1, toolchains|Compare GPUI and lower stack with same input trace|Reject permanent platform fork or inaccessible caret|
-|★ Cross-platform drift|H/H|UI M1–3, OS lab|Native event contracts, supported platform matrix|IME, DPI, clipboard, device loss and focus suite per target|
+|★ Cross-platform drift|H/H|UI M1–3, OS lab|Native event contracts, supported platform matrix|IME, DPI, clipboard, device loss, translated and mirrored focus suite per target|
 |Stale or unauthorized command replay|M/H|Core M2, host adapters|[View stamps and host grants](COMMANDS.md), one-shot completion, bounded text-free replay|Revoke a grant during a chord, macro or pending operation. Any subsequent protected write blocks release.|
 |Deleted text retention or stale checkpoint|H/H|Core and host M2, protected local storage|[Opt-in bounded history](HISTORY.md), verified identities, two independent slots, explicit pruning|Block production persistence without protection or when interrupted writes destroy the last valid generation|
 |★ Text corruption|M/H|Core M1–2, reference oracle|Immutable versions, explicit encodings, differential tests|Any failed round trip blocks merge|

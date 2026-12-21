@@ -53,7 +53,15 @@ fn editor_to_disk_to_recovered_session() -> Test<()> {
     let tree = w.add_root(G, &root.0, Rules::default())?;
     let vault = Vault::open(&private.0, 10, [10; 32], P)?;
     let mut h = rt.host(&mut w, Some(vault))?;
-    let loaded = ready(h.load(G, file.clone(), None, None)?)?;
+    let task = h.load(G, file.clone(), None, None)?;
+    let loaded = task.wait(WAIT)?.ok_or("worker timeout")?.result?;
+    assert_eq!(
+        task.progress(),
+        runtime::Progress {
+            done: 8,
+            total: Some(8)
+        }
+    );
     let id = h.install(G, loaded)?;
     edit(&mut h, id, 0, Arg::At(Byte(2)), "editor.multicursor.add")?;
     edit(&mut h, id, 1, Arg::Text("X"), "editor.text.insert")?;
@@ -221,6 +229,35 @@ fn authorization_overflow_and_persistence_failures() -> Test<()> {
         h.prepare_insert(id, tick(&h, id, 102)?, 9, None, |_, _| Ok(String::new()))
             .is_err()
     );
+    drop(h);
+    assert!(rt.shutdown(WAIT)?);
+    Ok(())
+}
+
+#[test]
+fn asynchronous_save_as_binds_only_the_written_generation() -> Test<()> {
+    let dir = Dir::new()?;
+    let r = reg()?;
+    let mut rt = Runtime::new(Limits::compact())?;
+    let mut w = Workspace::new(&r, 12);
+    let id = w.new_document(G, 0)?;
+    let mut h = rt.host(&mut w, None)?;
+    edit(&mut h, id, 1, Arg::Text("first"), "editor.text.insert")?;
+    let path = dir.0.join("draft.txt");
+    h.save_as_new(G, id, tick(&h, id, 2)?, &path)?;
+    edit(&mut h, id, 3, Arg::Text(" second"), "editor.text.insert")?;
+    assert!(matches!(receipt(&mut h)?, Receipt::Saved(k,_) if k==id));
+    assert_eq!(fs::read(&path)?, b"first");
+    assert!(h.workspace().get(id)?.dirty());
+    assert_eq!(h.workspace().get(id)?.path(), Some(path.as_path()));
+    let other = dir.0.join("existing.txt");
+    fs::write(&other, b"unrelated")?;
+    if h.save_as_new(G, id, tick(&h, id, 101)?, &other).is_ok() {
+        assert!(receipt(&mut h).is_err())
+    }
+    assert_eq!(fs::read(other)?, b"unrelated");
+    assert_eq!(h.workspace().get(id)?.path(), Some(path.as_path()));
+    assert!(h.workspace().get(id)?.dirty());
     drop(h);
     assert!(rt.shutdown(WAIT)?);
     Ok(())

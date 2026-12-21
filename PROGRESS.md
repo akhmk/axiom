@@ -1,7 +1,35 @@
-# AXIOM • handoff, 2026-12-20
+# AXIOM • handoff, 2026-12-21
 
 
-**Phase 11 native renderer implemented for stacked review. E3 and Phase 12 readiness remain open.**
+**Phase 12 single-document interface is under review. E3 and Phase 13 readiness remain open.**
+
+## Phase 12 handoff
+
+### Localized shell, read feedback and Intel memory follow-up
+
+- Continued [draft #12](https://github.com/akhmk/axiom/pull/12) from `5c9ac7e`. Its [five hosted checks](https://github.com/akhmk/axiom/actions/runs/50800979814) apply to the old head only. Check the new run separately. The Xvfb lane now includes a mirrored Kazakh smoke probe.
+- Desktop supports `--lang en|ru|kk` and independent `--rtl` shell geometry. Action IDs, grants, document layout and default language are unchanged. Exercise translated menus, modal isolation, keyboard shortcuts, drag and IME projection in both directions. File open reports two passes of actual bytes. Cancellation, same-length replacement and version checks guard installation.
+- [Local measurements](docs/engineering/NATIVE_UI.md#localized-shell-and-memory-review--2026-12-21) record six paired Windows launches per build, 13 stress cases, allocation counts, 10 reference comparisons, 10 localized captures and native Russian and mirrored Kazakh picker and TextPattern checks. Smaller Vulkan allocation blocks reduced median private peak to 123.87 MiB on integrated Intel. At 118.81 MiB idle and 1851 ms median first present in the paired workload, the goals remain open. Retain prior startup failure evidence.
+- Windows on `2891ef7` passed locked checks and tests on Rust 1.100.1 and 1.85.0 (131 default and 132 all features per toolchain). Also passed formatting, default and all-feature Clippy, no-default and all-feature checks, doc tests, release, nine opt-ins including the native window, CLI smoke, actionlint and cargo-deny. No dependency changes.
+- Continue only Phase 12 qualification. Investigate the first-frame outlier and timing tails, validate native text input, actual assistive clients, isolated clipboards, physical Linux and macOS, energy and display latency. Obtain the approved logo before replacing the wordmark. E3 stays open. Do not merge or start Phase 13.
+
+### Native interaction and measurement follow-up
+
+- Continue [draft #12](https://github.com/akhmk/axiom/pull/12). The [previous run](https://github.com/akhmk/axiom/actions/runs/50793179823) passed all five jobs at `13d2ad2`. Verify any newer head separately. Do not merge or start Phase 13.
+- Added checked drag and Shift selection, composition and replacement in the one-line field, tree paging and validation, prioritized notices, explicit high contrast and an active-client [visible text bridge](crates/axiom-desktop/src/accessibility.rs). Cut rejects embedded NUL before OS transfer. The extra clipboard case is isolated to the Xvfb probe.
+- On Windows, `81b4f9d` passed fmt, locked check, both Clippy and feature configurations, tests on 1.100.1 and 1.85.0 (126 default and 127 all features), docs, all nine release opt-ins, release build, CLI, actionlint and cargo-deny. Native automation verified cancel, Unicode file open, text and selection reading, exact Save As, restricted folder addition and quit. This supersedes the earlier blocked Windows picker check. No system clipboard test on the user's desktop.
+- [UI evidence and scope review](docs/engineering/NATIVE_UI.md#follow-up-validation--2026-12-21) includes five unchanged default frames, five reviewed contrast frames, a failed startup run and the separate 12-launch comparison. Warm shell allocations fell to zero in the synthetic fixture. The application still misses startup, memory and latency goals. `0a836fc` adds bounded redraw retries before the first frame. The original timeout cause remains unresolved.
+- At `0a836fc` the lost-redraw scheduling test and Windows picker, assistive text and exact-copy sequence passed again. Rust 1.100.1 passed 127 default and 128 all-feature tests, nine separate release opt-ins, fmt, check, Clippy, docs, release, CLI, actionlint and dependency policy. In the release projection benchmark warm update p50/p95/p99 were 2.7/4.9/17.9 µs. Visible text projection was 37.9/73.7/91.2 µs. Keep native client delivery and GPU timings separate.
+- Keep E3 open. Reproduce the startup outlier, profile batch preparation, exercise actual IMEs, screen readers and clipboard ownership in isolated sessions on each supported OS and obtain physical Linux and macOS evidence. No approved logo supplied.
+
+### Initial submission and earlier observations
+
+- The owner authorized this phase on the Phase 11 stack. Base `90ffc47` passed all five [hosted checks](https://github.com/akhmk/axiom/actions/runs/50660880122). Keep the dependent PRs ordered. No automatic merge or Phase 13 work.
+- [ADR 022](docs/adr/022.md) and [native UI contract](docs/engineering/NATIVE_UI.md) cover shell ownership, design tokens, focus, command routing, user-initiated platform effects, access limits and benchmark details. Preserve dirty content and bind paths only after successful ordered receipts. Added modal isolation, stale-save, file identity, focus, scale, clipping and synthetic surface checks.
+- Windows 11, Rust 1.100.1, offline provisioned dependencies. Passed fmt, locked workspace check, both all-target Clippy configurations with warnings denied, default and all-feature tests, doctests, release build, actionlint 1.7.12 and cargo-deny 0.22.3. Default suite passed 121 with nine opt-ins. Ran all nine separately in release, including Unicode 18, bounded fuzz campaigns, native round trip and shell benchmark. See [test source](crates/axiom-desktop/src/ui_tests.rs).
+- Inspected synthetic GPU readbacks on Intel UHD Vulkan at 150%. Windows UI Automation exposed the control tree. Desktop lock prevented interactive OS dialog and assistive verification. No approved logo supplied. Xvfb clipboard exercise is isolated from user clipboards. Unix AT-SPI remains off pending dependency review. Native macOS and Linux hardware, cross-platform IME, full assistive text access, budgets and idle/power evidence remain open.
+- Two six-pair series exposed repeated full-text comparisons after undo. Cache their presentation result by version, invalidate on save. Second series median first return 1.47 s, private peak 114.4 MiB and input-to-return p95 9.46 ms. Review CPU, loader variance and remaining UI allocations. Raw samples and failed experiments stay outside Git. Verify hosted results against the current PR head before acceptance.
+- Follow-up for [draft #12](https://github.com/akhmk/axiom/pull/12) covers checked double clicks and the field mode selector with read-only selection and disabled focus tests. On `6f189e9` all 13 Windows release stress cases passed. The separate 30.244 s steady sample ended at 105.4 MiB private memory with 0.26% CPU on one core. Repeat in a foreground session with power counters.
 
 ## Phase 11 handoff
 

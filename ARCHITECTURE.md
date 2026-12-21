@@ -4,6 +4,8 @@
 
 [Phase 11](docs/engineering/RENDERING.md) exercises the lower-stack presenter from [ADR 021](docs/adr/021.md) in a separate desktop executable downstream of workspace and core. Toolkit adoption awaits E3.
 
+[ADR 022](docs/adr/022.md) adds a [single-window shell](docs/engineering/NATIVE_UI.md) in the same executable. The event owner maps visible controls to commands and platform effects. The renderer owns no grants. The ordered writer acknowledges the binding of a newly created path.
+
 ## Read in workflow order
 
 |Question|Contract|

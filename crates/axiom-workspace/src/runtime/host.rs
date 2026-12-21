@@ -177,8 +177,14 @@ impl<'a, 'r> Host<'a, 'r> {
         self.rt.read(r, move |ctx| {
             g.check(false)?;
             ctx.check()?;
-            let (buffer, encoding, revision) = disk::load_limit(&path, encoding, raw as u64)?;
-            ctx.progress(1, Some(1));
+            let loaded = disk::load_limit(&path, encoding, raw as u64, |done, total| {
+                ctx.check().map_err(|_| Error::Cancelled)?;
+                // The raw admission limit above is at most 128 MiB per pass.
+                ctx.progress(done as u32, Some(total as u32));
+                Ok(())
+            });
+            ctx.check()?;
+            let (buffer, encoding, revision) = loaded?;
             Ok(Loaded {
                 scope,
                 epoch,
@@ -312,11 +318,32 @@ impl<'a, 'r> Host<'a, 'r> {
         i: Input,
         deadline: Option<Instant>,
     ) -> Result<TaskId> {
+        self.schedule_save(g, id, i, Target::Current, deadline)
+    }
+    /// Create a fresh destination. Existing paths are rejected. Bind the
+    /// document only after a successful ordered storage receipt.
+    pub fn save_as_new(
+        &mut self,
+        g: Grant,
+        id: DocumentId,
+        i: Input,
+        path: &std::path::Path,
+    ) -> Result<TaskId> {
+        self.schedule_save(g, id, i, Target::As(path, None), None)
+    }
+    fn schedule_save(
+        &mut self,
+        g: Grant,
+        id: DocumentId,
+        i: Input,
+        target: Target<'_>,
+        deadline: Option<Instant>,
+    ) -> Result<TaskId> {
         self.live()?;
         if self.busy() {
             return Err(Error::Busy.into());
         }
-        let plan = self.workspace.reserve(g, id, i, Target::Current, false)?;
+        let plan = self.workspace.reserve(g, id, i, target, false)?;
         let (token, text, encoding) = (plan.token, plan.snapshot.clone(), plan.format);
         let mut r = Request::new(self.scope, Priority::User);
         r.document = Some(id);
@@ -426,16 +453,19 @@ impl<'a, 'r> Host<'a, 'r> {
             if d.pending.as_ref().map(|x| x.0) != Some(s.token) {
                 return Err(Failure::Stale);
             }
-            d.pending = None;
+            let (_, path) = d.pending.take().ok_or(Failure::Stale)?;
             let revision = match report.result {
                 Ok(r) => r,
                 Err(e) => {
-                    if !matches!(e, Failure::Cancelled | Failure::Timeout) {
+                    if d.path() == Some(&path)
+                        && !matches!(e, Failure::Cancelled | Failure::Timeout)
+                    {
                         d.external = External::Unknown
                     }
                     return Err(e);
                 }
             };
+            d.path = Some(path);
             d.base = Some(revision.clone());
             d.saved = Some(s.text);
             d.saved_format = s.encoding;

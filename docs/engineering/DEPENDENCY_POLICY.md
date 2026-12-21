@@ -1,5 +1,11 @@
 # Dependency policy
 
+## Phase 12 native controls
+
+[ADR 022](../adr/022.md) limits AccessKit 0.21.1, accesskit_winit 0.29.2, arboard 3.6.1 without images and rfd 0.15.4 to the desktop host. Portal, clipboard and accessibility dependencies have platform-specific native boundaries. Leave the Unix AccessKit bridge disabled. Its original graph selected quick-xml 0.38.4 with advisory failures. Revisit the adapter together with the Rust floor before enabling AT-SPI. No advisory exemptions.
+
+Review the [exact exceptions](../../deny.toml) by **2027-03-20**. Preserve Apache-2.0, BSL-1.0 and Unicode-3.0 conditions and any required notices before distribution. The added duplicate allowances cover the separate Windows and Objective-C binding families and the older winnow parser. Keep those boundaries private and remove exceptions on convergence. Check native dialog, text transfer, assistive routes, deny and MSRV on updates.
+
 ## Phase 11 desktop review
 
 [ADR 021](../adr/021.md) isolates a native-only graphics tree. winit 0.30.13 owns the event loop, wgpu 26.0.1 validates WGSL and handles native drivers, pollster 0.4.0 bridges device setup, cosmic-text 0.15.0 uses fontdb, HarfRust and Swash. Reuse core's segmentation version. No embedded font or downloaded shader. The locked graph includes target-specific transitive packages even for platforms we do not ship. Native window, driver, font and loader code includes third-party unsafe boundaries. Audit those, compiler support, the cost of maintaining an older wgpu and platform patches before shipping.

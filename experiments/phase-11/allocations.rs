@@ -1,8 +1,9 @@
-//! Disposable single-threaded projection probe. Copy layout.rs and scene.rs alongside it.
+//! Disposable single-threaded projection probe. Copy layout.rs, scene.rs and tokens.rs alongside it.
 #![forbid(unsafe_code)]
 #![allow(dead_code)]
 mod layout;
 mod scene;
+mod tokens;
 
 use axiom_core::{Byte, TextBuffer, cursor::SelectionSet};
 use layout::{Font, Layout, Viewport};

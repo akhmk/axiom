@@ -2,7 +2,7 @@
 
 ## Before work
 
-- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 11 ends with the single-document native renderer. Keep E3 open. No Phase 12 work without explicit authorization.
+- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 12 ends with the single-document native shell. Keep E3 open. No Phase 13 work without explicit authorization.
 - Check the Phase 01 dependency and reviewed Phase 02 history against origin before branching. Keep stacked changes focused. Do not merge automatically.
 - Inspect Git status, diff, branch, upstream and relevant files. Preserve existing user changes, untracked files, settings and [license](LICENSE). Never reset, clean, overwrite unrelated work, rewrite published history or force-push. Stage explicit paths and review the staged diff. Confirm the intended repository before publishing. No secrets, personal paths or private data in commits.
 - Work on one testable milestone. State the invariant, failing scenario and acceptance test before implementation. Avoid opportunistic dependencies, broad rewrites and unrelated formatting.
@@ -40,6 +40,10 @@ Read the [renderer contract](docs/engineering/RENDERING.md) before changing pres
 Keep the macOS mixed CJK/RTL regression and seeded geometry suite on each native runner. Reject invalid shaping metrics before building hit maps. A failed presentation invalidates the frame. Exercise device notification, resize acknowledgement and exact save on a disposable fixture. Label Xvfb and headless Weston software results separately from physical GPU or monitor evidence.
 
 For renderer performance changes use the [paired startup protocol](docs/engineering/RENDERING.md#startup-and-memory-review). Compare first present return across overlapping work. Keep the Windows loader separate from document authority, respect explicit backend choices and test fallback. Rebuild all UVs on atlas growth. Count retired resources separately from active capacities.
+
+Read the [native UI contract](docs/engineering/NATIVE_UI.md) before changing controls. Project paint, hit tests and semantics from the same visible controls. Recheck commands on activation. Trap modal focus, default to Cancel and preserve edits through failed or stale receipts. Never read the clipboard for availability. Run clipboard probes only on an isolated display. Capture synthetic frames only. Test scale, command equivalence and modal isolation. Keep projection timing and GPU readback separate. Test English, Russian and Kazakh labels against the same action IDs. Mirror control bounds once and leave document coordinates logical. Cancel each read pass in tests. Never authorize document replacement from progress alone.
+
+For native selection and accessibility, test reverse drag and Shift extension on scaled graphemes. Keep visible text on the active local adapter only, withhold stale or partial frames and never include it in diagnostics. Check NUL cut rejection on an isolated display. Compare complete synthetic captures with [compare-ui.ps1](benchmarks/compare-ui.ps1) on matching hosts. Inspect intentional changes separately. Never auto-promote a baseline.
 
 ## Verification and handoff
 

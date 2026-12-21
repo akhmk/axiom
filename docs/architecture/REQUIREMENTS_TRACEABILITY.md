@@ -1,5 +1,11 @@
 # Product requirement coverage
 
+PRD 03–04 and 07 also exercise translated control names, mirrored keyboard traversal, editor hit offsets and cancellation of either file read pass. Keep OS dialog localization separate from application labels. Test language and direction independently of document language and storage authority.
+
+[Phase 12](../engineering/NATIVE_UI.md) covers parts of PRD 01–04, 07 and 16 under ADR 022. Desktop owns modal, clipboard, menu and accessibility actions. Workspace owns identity and durable save receipts. Check modal isolation, keyboard routing, synthetic native round trip, restricted folder access and saved-generation races. E3, assistive coverage and budgets remain open.
+
+The [shell tests](../../crates/axiom-desktop/src/ui_tests.rs) map view-only selection extension to the existing logical position schema. Verify anchor direction, version guards, field limits and scaled geometry. Text disclosure is limited to the active OS adapter and current visible logical lines. Measure the text projection separately from inactive controls. Validate actual Windows TextPattern reading, native cancellation and fresh Save As separately from synthetic GPU comparisons.
+
 Phase 04 [measurement infrastructure](../engineering/BENCHMARKING.md) exercises only CLI launch, held CLI resources and developer tooling. It does not satisfy editor product budgets, interactive readiness, text correctness or E1–E4.
 
 [PRD](../product/PRD.md) IDs and milestones remain authoritative. ADR numbers refer to the [decision register](../adr/README.md). Acceptance summaries below supplement full original thresholds. Stages after M2 indicate planned delivery, not current implementation. E1–E4 are [validation gates](TESTING_STRATEGY.md). Each entry requires review before implementation.
