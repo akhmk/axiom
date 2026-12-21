@@ -262,12 +262,17 @@ fn drag_and_shift_preserve_unicode_anchor_and_cancel_stale_input() -> Result<()>
         for scale in [1., 1.25, 1.5, 2., 3.] {
             a.resize(PhysicalSize::new(1200, 800), scale);
             project(a)?;
-            let xy = |i| {
-                let (x, y) = a.frame.as_ref().unwrap().point(Byte(i)).unwrap();
-                (a.shell.editor.0 + x, a.shell.editor.1 + y + 2.)
+            let xy = |i| -> Result<_> {
+                let (x, y) = a
+                    .frame
+                    .as_ref()
+                    .ok_or("frame")?
+                    .point(Byte(i))
+                    .ok_or("position")?;
+                Ok((a.shell.editor.0 + x, a.shell.editor.1 + y + 2.))
             };
-            let (x, y) = xy(text.len() - 1);
-            let (left, _) = xy(1);
+            let (x, y) = xy(text.len() - 1)?;
+            let (left, _) = xy(1)?;
             a.motion(x, y)?;
             a.pointer_event(false, true, true)?;
             a.motion(left, y)?;
@@ -316,9 +321,9 @@ fn field_drag_composition_replaces_selection_at_capacity() -> Result<()> {
         a.shell.composition.clear();
         assert_eq!(a.shell.query, "a日b");
         project(a)?;
-        let (row, x) = a.shell.field_hit.as_ref().unwrap();
-        let (start, end) = (*x + row.x(1).unwrap(), *x + row.x(4).unwrap());
-        let y = a.shell.ime_rect.unwrap().1 + 2.;
+        let (row, x) = a.shell.field_hit.as_ref().ok_or("field")?;
+        let (start, end) = (*x + row.x(1).ok_or("start")?, *x + row.x(4).ok_or("end")?);
+        let y = a.shell.ime_rect.ok_or("ime")?.1 + 2.;
         a.motion(end, y)?;
         a.pointer_event(false, true, true)?;
         a.motion(start, y)?;

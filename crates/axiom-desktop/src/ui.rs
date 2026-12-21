@@ -9,7 +9,7 @@ use accesskit::{Action as Assist, Node, NodeId, Rect as Bounds, Role, Tree, Tree
 use axiom_core::command::Source;
 use axiom_workspace::{Encoding, ViewId};
 use cosmic_text::Wrap;
-use std::{collections::HashMap, rc::Rc, time::Instant};
+use std::{borrow::Cow, collections::HashMap, fmt::Write, rc::Rc, time::Instant};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Menu {
@@ -383,7 +383,7 @@ pub struct Control {
     pub role: Role,
     pub rect: Rect,
     pub enabled: bool,
-    pub label: String,
+    pub label: Cow<'static, str>,
     pub checked: Option<bool>,
 }
 pub enum Draw {
@@ -425,7 +425,8 @@ pub struct Shell {
     pub horizontal: f64,
     pub status: String,
     pub progress: Option<String>,
-    cache: HashMap<(Type, String), Rc<Row>>,
+    cache: HashMap<Type, HashMap<String, Rc<Row>>>,
+    number: String,
 }
 impl Shell {
     pub fn saved(&mut self) {
@@ -493,7 +494,7 @@ impl Shell {
         for item in self.items.iter().skip(self.overlay_start) {
             let Rect(x, y, w, h) = item.rect;
             let mut n = Node::new(item.role);
-            n.set_label(item.label.clone());
+            n.set_label(item.label.as_ref());
             n.set_bounds(Bounds {
                 x0: x as f64,
                 y0: y as f64,
@@ -658,8 +659,12 @@ impl Builder<'_, '_, '_> {
         if s.is_empty() || r.2 <= 0. || r.3 <= 0. {
             return;
         }
-        let key = (ty, s.chars().take(160).collect::<String>());
-        let row = if let Some(row) = self.out.cache.get(&key) {
+        let key = if s.len() <= 160 {
+            s
+        } else {
+            &s[..s.char_indices().nth(160).map_or(s.len(), |(i, _)| i)]
+        };
+        let row = if let Some(row) = self.out.cache.get(&ty).and_then(|rows| rows.get(key)) {
             row.clone()
         } else {
             let (size, weight, family) = ty.metrics();
@@ -672,15 +677,19 @@ impl Builder<'_, '_, '_> {
             let Ok(v) = Viewport::new(1, 1, self.out.scale, f) else {
                 return;
             };
-            let Ok(mut rows) = self.layout.shape(&v, &key.1, Wrap::None, None) else {
+            let Ok(mut rows) = self.layout.shape(&v, key, Wrap::None, None) else {
                 return;
             };
             let Some(row) = rows.pop() else { return };
             let row = Rc::new(row);
-            if self.out.cache.len() >= 384 {
+            if self.out.cache.values().map(HashMap::len).sum::<usize>() >= 384 {
                 self.out.cache.clear()
             }
-            self.out.cache.insert(key, row.clone());
+            self.out
+                .cache
+                .entry(ty)
+                .or_default()
+                .insert(key.into(), row.clone());
             row
         };
         let x = (r.0 + (r.2 - row.width).max(0.) * align).round();
@@ -752,11 +761,11 @@ impl Builder<'_, '_, '_> {
         };
         let hint_w = if hint.is_empty() { 0. } else { 92. * z };
         let title = if a == Filter {
-            String::new()
+            Cow::Borrowed("")
         } else if let Some(on) = checked {
-            format!("{}  {label}", if on { "✓" } else { "–" })
+            Cow::Owned(format!("{}  {label}", if on { "✓" } else { "–" }))
         } else {
-            label.to_owned()
+            Cow::Borrowed(label)
         };
         self.text(
             Rect(r.0 + pad, r.1, r.2 - 2. * pad - hint_w, r.3),
@@ -777,7 +786,7 @@ impl Builder<'_, '_, '_> {
             role,
             rect: r,
             enabled,
-            label: label.into(),
+            label: custom.map_or_else(|| Cow::Borrowed(a.label()), |s| Cow::Owned(s.into())),
             checked,
         });
     }
@@ -858,12 +867,12 @@ impl Builder<'_, '_, '_> {
                 .ok()
                 .and_then(|d| d.path())
                 .and_then(|p| p.file_name())
-                .map(|s| safe_label(&s.to_string_lossy()))
-                .unwrap_or_else(|| "Untitled".into());
-            let decorated = if self.dirty {
-                format!("●  {name}")
-            } else {
-                name
+                .map(|s| safe_label(&s.to_string_lossy()));
+            let decorated = match (name.as_deref(), self.dirty) {
+                (None, true) => Cow::Borrowed("●  Untitled"),
+                (None, false) => Cow::Borrowed("Untitled"),
+                (Some(name), true) => Cow::Owned(format!("●  {name}")),
+                (Some(name), false) => Cow::Borrowed(name),
             };
             self.text(
                 Rect(x + 12. * z, 0., w - x - 28. * z, h),
@@ -874,10 +883,11 @@ impl Builder<'_, '_, '_> {
             );
         }
     }
-    fn gutter(&mut self, f: &Frame, lines: usize, head: usize, z: f32) {
+    fn gutter(&mut self, f: &Frame, lines: usize, head: usize, z: f32) -> std::fmt::Result {
         let Rect(left, top, width, h) = self.out.editor;
         self.rect(Rect(0., top, left, h), PAPER);
         self.rect(Rect(left - 1., top, 1., h), LINE);
+        let mut number = std::mem::take(&mut self.out.number);
         for (i, row) in f.rows.iter().enumerate() {
             let line = f.viewport.top().floor() as usize + i;
             let n = if self.state.relative && head != line {
@@ -890,14 +900,17 @@ impl Builder<'_, '_, '_> {
             if head == line {
                 self.rect(Rect(0., y, left - 1., height), RAISED)
             }
+            number.clear();
+            write!(number, "{n}")?;
             self.text(
                 Rect(0., y, left - 10. * z, height),
-                &n.to_string(),
+                &number,
                 Type::Mono,
                 if head == line { ACCENT } else { QUIET },
                 1.,
             )
         }
+        self.out.number = number;
         let long =
             f.rows.iter().map(|r| r.row.width).fold(0f32, f32::max) + 2. * f.viewport.margin() + 2.;
         let vh = (h / f.viewport.height_px()) as f64;
@@ -950,6 +963,7 @@ impl Builder<'_, '_, '_> {
                 checked: None,
             })
         }
+        Ok(())
     }
     fn welcome(&mut self, w: f32, h: f32, z: f32) {
         self.rect(Rect(0., 0., w, h), PAPER);
@@ -1309,46 +1323,45 @@ impl Shell {
         };
         let dirty = modified && !state.welcome;
         let count = set.cursors().len();
-        self.status = format!(
-            "Ln {}   Col {}   ·   {}   ·   {}",
-            pos.line.0 + 1,
-            pos.column.0 + 1,
-            if count == 1 {
-                enc.to_owned()
-            } else {
-                format!("{count} cursors")
-            },
-            if e.host.busy() {
-                "Saving…"
-            } else if dirty {
-                "Modified"
-            } else if d.path().is_none() {
-                "Untitled"
-            } else {
-                "Saved"
-            }
-        );
+        self.status.clear();
+        let compact = w < 510. * z;
+        let state_label = if e.host.busy() {
+            "Saving…"
+        } else if dirty {
+            "Modified"
+        } else if d.path().is_none() {
+            "Untitled"
+        } else if compact {
+            enc
+        } else {
+            "Saved"
+        };
         if let Some(progress) = &self.progress {
-            self.status = progress.clone()
+            self.status.push_str(progress)
         } else if state.welcome {
-            self.status = "Ready".into()
+            self.status.push_str("Ready")
         } else if state.gallery {
-            self.status = "Component review".into()
-        } else if w < 510. * z {
-            self.status = format!(
-                "{}:{}  ·  {}",
+            self.status.push_str("Component review")
+        } else if compact {
+            write!(
+                self.status,
+                "{}:{}  ·  {state_label}",
                 pos.line.0 + 1,
-                pos.column.0 + 1,
-                if e.host.busy() {
-                    "Saving…"
-                } else if dirty {
-                    "Modified"
-                } else if d.path().is_none() {
-                    "Untitled"
-                } else {
-                    enc
-                }
-            )
+                pos.column.0 + 1
+            )?;
+        } else {
+            write!(
+                self.status,
+                "Ln {}   Col {}   ·   ",
+                pos.line.0 + 1,
+                pos.column.0 + 1
+            )?;
+            if count == 1 {
+                self.status.push_str(enc)
+            } else {
+                write!(self.status, "{count} cursors")?
+            }
+            write!(self.status, "   ·   {state_label}")?;
         }
 
         let mut b = Builder {
@@ -1372,7 +1385,7 @@ impl Shell {
                 enabled: !loading,
                 checked: None,
             });
-            b.gutter(f, s.line_count(), pos.line.0, z)
+            b.gutter(f, s.line_count(), pos.line.0, z)?
         }
         b.header(w, z);
         let y = h - FOOTER * z;
@@ -1390,7 +1403,7 @@ impl Shell {
             if state.folder { WARNING } else { MUTED },
             0.,
         );
-        let status = b.out.status.clone();
+        let status = std::mem::take(&mut b.out.status);
         b.text(
             Rect(145. * z, y, w - 157. * z, h - y),
             &status,
@@ -1398,6 +1411,7 @@ impl Shell {
             MUTED,
             1.,
         );
+        b.out.status = status;
         if let Some((msg, color, a)) =
             b.out
                 .progress
