@@ -53,7 +53,15 @@ fn editor_to_disk_to_recovered_session() -> Test<()> {
     let tree = w.add_root(G, &root.0, Rules::default())?;
     let vault = Vault::open(&private.0, 10, [10; 32], P)?;
     let mut h = rt.host(&mut w, Some(vault))?;
-    let loaded = ready(h.load(G, file.clone(), None, None)?)?;
+    let task = h.load(G, file.clone(), None, None)?;
+    let loaded = task.wait(WAIT)?.ok_or("worker timeout")?.result?;
+    assert_eq!(
+        task.progress(),
+        runtime::Progress {
+            done: 8,
+            total: Some(8)
+        }
+    );
     let id = h.install(G, loaded)?;
     edit(&mut h, id, 0, Arg::At(Byte(2)), "editor.multicursor.add")?;
     edit(&mut h, id, 1, Arg::Text("X"), "editor.text.insert")?;

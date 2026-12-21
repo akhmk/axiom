@@ -473,10 +473,20 @@ pub struct Shell {
     pub horizontal: f64,
     pub status: String,
     pub progress: Option<String>,
+    pub read_percent: Option<u8>,
     cache: HashMap<Type, HashMap<String, Rc<Row>>>,
     number: String,
 }
 impl Shell {
+    pub fn sample_read(&mut self, sample: axiom_workspace::runtime::Progress) -> bool {
+        let next = sample
+            .total
+            .filter(|&n| n > 0 && n >= sample.done)
+            .map(|total| (u64::from(sample.done) * 100 / u64::from(total)) as u8);
+        let changed = self.read_percent != next;
+        self.read_percent = next;
+        changed
+    }
     pub fn saved(&mut self) {
         self.modified = None
     }
@@ -613,6 +623,13 @@ impl Shell {
                     Role::Alert
                 });
                 feedback.set_label(msg);
+                if self.progress.is_some() {
+                    if let Some(n) = self.read_percent {
+                        feedback.set_min_numeric_value(0.);
+                        feedback.set_max_numeric_value(100.);
+                        feedback.set_numeric_value(n.into());
+                    }
+                }
                 let urgent = self.progress.is_none()
                     && state.notice.as_ref().is_some_and(|n| n.expires.is_none());
                 feedback.set_live(if urgent {
@@ -1494,6 +1511,12 @@ impl Shell {
             let r = Rect(w - width - 8. * z, y - 50. * z, width, 40. * z);
             b.rect(r, RAISED);
             b.stroke(r, LINE);
+            if let Some(n) = b.out.read_percent.filter(|_| a == Stop) {
+                b.rect(
+                    Rect(r.0, r.1 + r.3 - 2. * z, r.2 * f32::from(n) / 100., 2. * z),
+                    ACCENT,
+                );
+            }
             b.text(
                 Rect(r.0 + 8. * z, r.1, r.2 - 116. * z, r.3),
                 &msg,

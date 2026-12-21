@@ -161,11 +161,15 @@ impl App<'_, '_> {
         };
         match job.task.poll() {
             Ok(None) => {
+                if !job.cancelled && self.shell.sample_read(job.task.progress()) {
+                    self.request();
+                }
                 self.loading = Some(job);
                 Ok(())
             }
             done => {
                 self.shell.progress = None;
+                self.shell.read_percent = None;
                 self.ui.focus = None;
                 self.request();
                 if job.cancelled {
@@ -322,6 +326,7 @@ impl App<'_, '_> {
                 if let Some(job) = &mut self.loading {
                     job.cancelled = true;
                     job.task.cancel();
+                    self.shell.read_percent = None;
                     self.shell.progress = Some("Cancelling…".into())
                 }
             }

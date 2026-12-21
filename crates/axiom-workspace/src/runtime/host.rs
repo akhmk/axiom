@@ -177,8 +177,14 @@ impl<'a, 'r> Host<'a, 'r> {
         self.rt.read(r, move |ctx| {
             g.check(false)?;
             ctx.check()?;
-            let (buffer, encoding, revision) = disk::load_limit(&path, encoding, raw as u64)?;
-            ctx.progress(1, Some(1));
+            let loaded = disk::load_limit(&path, encoding, raw as u64, |done, total| {
+                ctx.check().map_err(|_| Error::Cancelled)?;
+                // The raw admission limit above is at most 128 MiB per pass.
+                ctx.progress(done as u32, Some(total as u32));
+                Ok(())
+            });
+            ctx.check()?;
+            let (buffer, encoding, revision) = loaded?;
             Ok(Loaded {
                 scope,
                 epoch,

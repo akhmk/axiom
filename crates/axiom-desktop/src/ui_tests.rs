@@ -485,3 +485,30 @@ fn gallery_geometry_paging_validation_and_live_feedback() -> Result<()> {
         Ok(())
     })
 }
+
+#[test]
+fn read_feedback_is_determinate_only_for_known_totals() -> Result<()> {
+    use axiom_workspace::runtime::Progress;
+    fixture(|a| {
+        a.shell.progress = Some("Opening file…".into());
+        for (total, done, expected) in [
+            (None, 0, None),
+            (Some(0), 0, None),
+            (Some(2000), 501, Some(25)),
+            (Some(2000), 509, Some(25)),
+            (Some(2000), 2001, None),
+        ] {
+            let changed = a.shell.read_percent != expected;
+            assert_eq!(a.shell.sample_read(Progress { done, total }), changed);
+            project(a)?;
+            let tree = a.shell.tree(&a.ui);
+            let (_, feedback) = tree
+                .nodes
+                .iter()
+                .find(|(_, n)| n.role() == accesskit::Role::ProgressIndicator)
+                .ok_or("progress")?;
+            assert_eq!(feedback.numeric_value(), expected.map(f64::from));
+        }
+        Ok(())
+    })
+}
