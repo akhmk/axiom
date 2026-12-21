@@ -41,8 +41,8 @@ impl Session<'_> {
                 next.move_by(s, m, c.count, extend)?;
                 None
             }
-            (To, Arg::Position(p)) => {
-                next.move_by(s, Motion::To(p), 1, false)?;
+            (To(extend), Arg::Position(p)) => {
+                next.move_by(s, Motion::To(p), 1, extend)?;
                 None
             }
             (SelectWord, _) => {

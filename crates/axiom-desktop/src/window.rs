@@ -157,6 +157,7 @@ impl<'a, 'r> App<'a, 'r> {
     pub(crate) fn resize(&mut self, size: PhysicalSize<u32>, scale: f64) {
         self.schedule.pending = false;
         self.schedule.invalid_size = true;
+        self.ui.selecting = None;
         if size.width == 0 || size.height == 0 {
             return;
         }
@@ -217,13 +218,17 @@ impl<'a, 'r> App<'a, 'r> {
         }
         Ok(())
     }
-    fn ime(&mut self, event: Ime) -> Result<()> {
+    pub(crate) fn ime(&mut self, event: Ime) -> Result<()> {
+        self.ui.selecting = None;
         self.preedit.clear();
         self.request();
         if self.loading.is_some() || self.ui.overlay.is_some() {
             return Ok(());
         }
         if self.ui.focus == Some(Act::Filter) {
+            if self.ui.field_mode != crate::ui::EntryMode::Editable {
+                return Ok(());
+            }
             match event {
                 Ime::Commit(s) => self.filter("editor.text.insert", Some(&s))?,
                 Ime::Preedit(s, _) if s.len() <= 256 => self.preedit = s,
@@ -351,14 +356,16 @@ impl<'a, 'r> App<'a, 'r> {
         }
         self.follow = false;
         let frame = self.frame.as_ref().ok_or(Fault::Layout)?;
-        if let Some((x, y)) = frame.point(set.primary().selection.head.byte) {
-            w.set_ime_cursor_area(
-                PhysicalPosition::new(
-                    (x + self.shell.editor.0) as i32,
-                    (y + self.shell.editor.1) as i32,
-                ),
-                PhysicalSize::new(2u32, self.view.height_px() as u32),
-            );
+        if self.ui.focus.is_none() && !self.ui.gallery && !self.ui.welcome {
+            if let Some((x, y)) = frame.point(set.primary().selection.head.byte) {
+                w.set_ime_cursor_area(
+                    PhysicalPosition::new(
+                        (x + self.shell.editor.0) as i32,
+                        (y + self.shell.editor.1) as i32,
+                    ),
+                    PhysicalSize::new(2u32, self.view.height_px() as u32),
+                );
+            }
         }
         let preedit = if self.ui.focus.is_some() || self.preedit.is_empty() {
             None
@@ -396,6 +403,12 @@ impl<'a, 'r> App<'a, 'r> {
                 self.loading.is_some(),
             )
             .map_err(|_| Fault::Layout)?;
+        if let Some(crate::ui::Rect(x, y, width, height)) = self.shell.ime_rect {
+            w.set_ime_cursor_area(
+                PhysicalPosition::new(x as i32, y as i32),
+                PhysicalSize::new(width.ceil() as u32, height.ceil() as u32),
+            );
+        }
         if self.run.active() && self.run.ui_times.len() < 256 {
             self.run.ui_times.push(ui_start.elapsed().as_nanos() as u64)
         }
@@ -463,6 +476,7 @@ impl<'a, 'r> App<'a, 'r> {
                 }
             }
             WindowEvent::Focused(f) => {
+                self.ui.selecting = None;
                 self.ui.drag = None;
                 self.ui.pressed = None;
                 self.ui.tip = None;
@@ -478,6 +492,7 @@ impl<'a, 'r> App<'a, 'r> {
                 self.request()
             }
             WindowEvent::Occluded(hidden) => {
+                self.ui.selecting = None;
                 self.schedule.occluded = hidden;
                 self.schedule.pending = false;
                 if !hidden {
@@ -506,9 +521,13 @@ impl<'a, 'r> App<'a, 'r> {
                 self.route(k.logical_key, k.text.as_deref())?
             }
             WindowEvent::CursorMoved { position, .. } => {
+                if !self.schedule.ready() {
+                    self.ui.selecting = None;
+                }
                 self.motion(position.x as f32, position.y as f32)?
             }
             WindowEvent::CursorLeft { .. } => {
+                self.ui.selecting = None;
                 self.pointer = None;
                 self.ui.hover = None;
                 self.ui.tip = None;

@@ -45,9 +45,12 @@ impl App<'_, '_> {
             return Ok(());
         }
         let f = self.field.as_mut().ok_or("no field")?;
-        if s.is_some_and(|t| {
-            t.len() + f.buffer.view().len_bytes() > 64 || t.chars().any(char::is_control)
-        }) {
+        let r = f.session.view().primary().selection.range();
+        let retained = f.buffer.view().len_bytes() - (r.end.0 - r.start.0);
+        if s == Some("") {
+            return Ok(());
+        }
+        if s.is_some_and(|t| t.len() > 64 - retained || t.chars().any(char::is_control)) {
             self.ui.notify("One line only • limit 64 UTF-8 bytes", true);
             return Ok(());
         }
@@ -60,7 +63,15 @@ impl App<'_, '_> {
             },
             &Budget::default(),
         )?;
-        self.shell.query = f.buffer.view().chunks().collect();
+        if s.is_some() || id.starts_with("editor.text.") {
+            self.shell.field_hit = None;
+        }
+        self.refresh_field()
+    }
+    fn refresh_field(&mut self) -> Result<()> {
+        let f = self.field.as_ref().ok_or("no field")?;
+        self.shell.query.clear();
+        self.shell.query.extend(f.buffer.view().chunks());
         let index = self
             .shell
             .query
@@ -414,6 +425,7 @@ impl App<'_, '_> {
         Ok(())
     }
     pub fn route(&mut self, key: Key, text: Option<&str>) -> Result<()> {
+        self.ui.selecting = None;
         if !self.preedit.is_empty() {
             return Ok(());
         }
@@ -503,6 +515,8 @@ impl App<'_, '_> {
                     Some(K::ArrowRight) if shift => "editor.selection.right",
                     Some(K::ArrowLeft) => "editor.cursor.left",
                     Some(K::ArrowRight) => "editor.cursor.right",
+                    Some(K::Home) if shift => "editor.selection.line_start",
+                    Some(K::End) if shift => "editor.selection.line_end",
                     Some(K::Home) => "editor.cursor.line_start",
                     Some(K::End) => "editor.cursor.line_end",
                     _ if cmd && key.to_text().is_some_and(|t| t.eq_ignore_ascii_case("a")) => {
@@ -579,8 +593,80 @@ impl App<'_, '_> {
         }
         self.key(key, text, mods)
     }
+    fn field_point(&mut self, x: f32, extend: bool) -> Result<()> {
+        let id = if extend {
+            "editor.selection.to"
+        } else {
+            "editor.cursor.to"
+        };
+        if !self.ui.field_mode.permits(id) {
+            return Ok(());
+        }
+        let Some((row, origin)) = &self.shell.field_hit else {
+            return Ok(());
+        };
+        let f = self.field.as_mut().ok_or("no field")?;
+        let at = Byte(row.nearest(x - origin));
+        if extend && at == f.session.view().primary().selection.head.byte {
+            return Ok(());
+        }
+        let arg = Arg::Position(f.buffer.view().scalar_position(at)?);
+        f.session.dispatch(
+            &mut f.buffer,
+            Source::Pointer,
+            Call {
+                arg,
+                ..Call::new(id)
+            },
+            &Budget::default(),
+        )?;
+        self.ui.selecting = Some((Filter, f.buffer.view().version()));
+        self.refresh_field()
+    }
+    fn extend_pointer(&mut self, x: f32, y: f32) -> Result<()> {
+        let (s, v) = self.editor.state()?;
+        let r = self.shell.editor;
+        let Some(at) = self
+            .frame
+            .as_ref()
+            .and_then(|f| f.hit(s, &self.view, x - r.0, y - r.1).ok())
+        else {
+            return Ok(());
+        };
+        if at != v.primary().selection.head.byte {
+            let pos = s.scalar_position(at)?;
+            self.editor
+                .call("editor.selection.to", Arg::Position(pos), Source::Pointer)?;
+            self.ui.last_click = None;
+            self.changed();
+        }
+        Ok(())
+    }
     pub fn motion(&mut self, x: f32, y: f32) -> Result<()> {
         self.pointer = Some((x, y));
+        if let Some((a, base)) = self.ui.selecting {
+            let current = match a {
+                Editor if self.ui.focus.is_none() => Some(self.editor.state()?.0.version()),
+                Filter if self.ui.focus == Some(Filter) => {
+                    self.field.as_ref().map(|f| f.buffer.view().version())
+                }
+                _ => None,
+            };
+            if current != Some(base)
+                || self.ui.overlay.is_some()
+                || !self.preedit.is_empty()
+                || self.loading.is_some()
+                || !self.allowed(a)
+            {
+                self.ui.selecting = None;
+            } else if self.shell.hit(x, y) == Some(a) {
+                return if a == Filter {
+                    self.field_point(x, true)
+                } else {
+                    self.extend_pointer(x, y)
+                };
+            }
+        }
         if let Some((a, p, unit)) = self.ui.drag {
             let delta = (if a == Vertical { y } else { x } - p) as f64 * unit;
             self.ui.drag = Some((a, if a == Vertical { y } else { x }, unit));
@@ -609,6 +695,10 @@ impl App<'_, '_> {
         Ok(())
     }
     pub fn pointer_event(&mut self, right: bool, left: bool, down: bool) -> Result<()> {
+        if left || right {
+            self.ui.selecting = None;
+            self.ui.drag = None;
+        }
         let Some((x, y)) = self.pointer else {
             return Ok(());
         };
@@ -631,8 +721,18 @@ impl App<'_, '_> {
             }
         } else if let Some(a) = hit.filter(|a| self.allowed(*a)) {
             match a {
+                Filter => {
+                    self.ui.focus = Some(Filter);
+                    self.field_point(x, self.mods.shift_key())?;
+                }
                 Editor => {
                     self.ui.focus = None;
+                    if self.mods.shift_key() && !self.mods.alt_key() {
+                        self.ui.last_click = None;
+                        self.extend_pointer(x, y)?;
+                        self.ui.selecting = Some((Editor, self.editor.state()?.0.version()));
+                        return Ok(());
+                    }
                     let r = self.shell.editor;
                     self.click(x - r.0, y - r.1, self.mods.alt_key())?;
                     let (s, v) = self.editor.state()?;
@@ -648,6 +748,7 @@ impl App<'_, '_> {
                         self.ui.last_click = None;
                         self.activate(Word, Source::Pointer)?
                     } else {
+                        self.ui.selecting = Some((Editor, s.version()));
                         self.ui.last_click = Some((now, s.version(), at))
                     }
                 }

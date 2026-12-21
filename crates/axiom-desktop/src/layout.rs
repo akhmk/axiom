@@ -220,7 +220,7 @@ impl Row {
             None => (local == 0).then_some(0.),
         }
     }
-    fn nearest(&self, x: f32) -> usize {
+    pub(crate) fn nearest(&self, x: f32) -> usize {
         self.cells
             .iter()
             .flat_map(|c| [(c.start, c.range.start), (c.end, c.range.end)])

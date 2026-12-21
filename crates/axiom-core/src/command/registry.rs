@@ -66,7 +66,7 @@ pub enum Effect {
 #[derive(Clone, Copy)]
 pub(super) enum Op {
     Move(Motion<'static>, bool),
-    To,
+    To(bool),
     SelectWord,
     Lines,
     All,
@@ -115,7 +115,7 @@ impl Definition {
             Travel(_) | Insert | Replace | Delete | Erase(_) | Newline | Tab | DeleteLine
             | Duplicate => Effect::Edit,
             Enter | Exit => Effect::Mode,
-            Move(..) | To | SelectWord | Lines | All | Reverse | CollapseTo | Clear | Add
+            Move(..) | To(_) | SelectWord | Lines | All | Reverse | CollapseTo | Clear | Add
             | Remove | Primary | Find(_) => Effect::View,
         }
     }
@@ -123,7 +123,7 @@ impl Definition {
     pub fn schema(&self) -> Schema {
         match self.op {
             Add => Schema::Byte,
-            To => Schema::Position,
+            To(_) => Schema::Position,
             Remove | Primary => Schema::Selection,
             CollapseTo => Schema::Edge,
             Find(_) | Insert | Replace => Schema::Text,
@@ -291,7 +291,12 @@ commands!(
         "Extend to document end",
         Move(Document(Forward), true)
     ),
-    ("cursor.to", "Move to exact logical position", To),
+    ("cursor.to", "Move to exact logical position", To(false)),
+    (
+        "selection.to",
+        "Extend selection to exact logical position",
+        To(true)
+    ),
     ("selection.word", "Select current identifier", SelectWord),
     ("selection.line", "Select logical line", Lines),
     ("selection.select_all", "Select entire document", All),
@@ -532,7 +537,7 @@ mod tests {
     #[test]
     fn unique() -> Result<(), Failure> {
         let mut r = Registry::new()?;
-        assert_eq!(r.commands().count(), 53);
+        assert_eq!(r.commands().count(), 54);
         assert_eq!(
             r.insert(DEFINITIONS[0].id, Entry::Reserved(0)),
             Err(Failure::Duplicate)

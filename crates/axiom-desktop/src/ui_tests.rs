@@ -252,3 +252,87 @@ fn ui_projection_benchmark() -> Result<()> {
         Ok(())
     })
 }
+
+#[test]
+fn drag_and_shift_preserve_unicode_anchor_and_cancel_stale_input() -> Result<()> {
+    use axiom_core::Byte;
+    fixture(|a| {
+        let text = "a👩🏽‍💻e\u{301}b";
+        a.editor.insert(text)?;
+        for scale in [1., 1.25, 1.5, 2., 3.] {
+            a.resize(PhysicalSize::new(1200, 800), scale);
+            project(a)?;
+            let xy = |i| {
+                let (x, y) = a.frame.as_ref().unwrap().point(Byte(i)).unwrap();
+                (a.shell.editor.0 + x, a.shell.editor.1 + y + 2.)
+            };
+            let (x, y) = xy(text.len() - 1);
+            let (left, _) = xy(1);
+            a.motion(x, y)?;
+            a.pointer_event(false, true, true)?;
+            a.motion(left, y)?;
+            a.pointer_event(false, true, false)?;
+            let s = a.editor.state()?.1.primary().selection;
+            assert_eq!(
+                (s.anchor.byte, s.head.byte),
+                (Byte(text.len() - 1), Byte(1))
+            );
+            a.mods = winit::keyboard::ModifiersState::SHIFT;
+            a.motion(x, y)?;
+            a.pointer_event(false, true, true)?;
+            assert!(a.editor.state()?.1.primary().selection.range().is_empty());
+            a.ui.open(Overlay::Info);
+            a.motion(left, y)?;
+            assert!(a.ui.selecting.is_none());
+            a.ui.dismiss();
+            a.mods = Default::default();
+        }
+        let r = a.shell.editor;
+        a.motion(r.0 + 12., r.1 + 4.)?;
+        a.pointer_event(false, true, true)?;
+        assert!(a.ui.selecting.is_some());
+        a.editor.insert("x")?;
+        a.motion(r.0 + 50., r.1 + 4.)?;
+        assert!(a.ui.selecting.is_none());
+        assert!(a.editor.state()?.1.primary().selection.range().is_empty());
+        Ok(())
+    })
+}
+
+#[test]
+fn field_drag_composition_replaces_selection_at_capacity() -> Result<()> {
+    use winit::event::Ime;
+    fixture(|a| {
+        a.ui.gallery = true;
+        a.ui.focus = Some(Act::Filter);
+        a.filter("editor.text.insert", Some(&"w".repeat(64)))?;
+        a.filter("editor.selection.select_all", None)?;
+        a.ime(Ime::Preedit("日".to_owned(), None))?;
+        a.shell.composition.clone_from(&a.preedit);
+        project(a)?;
+        assert!(a.shell.ime_rect.is_some() && a.shell.field_hit.is_none());
+        assert_eq!(a.shell.query.len(), 64);
+        a.ime(Ime::Commit("a日b".to_owned()))?;
+        a.shell.composition.clear();
+        assert_eq!(a.shell.query, "a日b");
+        project(a)?;
+        let (row, x) = a.shell.field_hit.as_ref().unwrap();
+        let (start, end) = (*x + row.x(1).unwrap(), *x + row.x(4).unwrap());
+        let y = a.shell.ime_rect.unwrap().1 + 2.;
+        a.motion(end, y)?;
+        a.pointer_event(false, true, true)?;
+        a.motion(start, y)?;
+        a.pointer_event(false, true, false)?;
+        assert_eq!(a.shell.head, 1);
+        assert_eq!(
+            a.shell.range,
+            Some(axiom_core::Byte(1)..axiom_core::Byte(4))
+        );
+        a.ui.field_mode = crate::ui::EntryMode::ReadOnly;
+        a.ime(Ime::Preedit("x".into(), None))?;
+        a.ime(Ime::Commit("x".into()))?;
+        assert!(a.preedit.is_empty());
+        assert_eq!(a.shell.query, "a日b");
+        Ok(())
+    })
+}

@@ -339,6 +339,7 @@ pub struct State {
     pub outline: Outline,
     pub folder: bool,
     pub drag: Option<(Act, f32, f64)>,
+    pub selecting: Option<(Act, axiom_core::Version)>,
 }
 impl State {
     pub fn open(&mut self, o: Overlay) {
@@ -350,6 +351,7 @@ impl State {
         self.tip = None;
         self.hover = None;
         self.drag = None;
+        self.selecting = None;
         self.focus = Some(match o {
             Overlay::Popup(m, ..) => Act::entries(m)[0],
             _ => Cancel,
@@ -417,6 +419,8 @@ pub struct Shell {
     pub blink: bool,
     pub query: String,
     pub composition: String,
+    pub field_hit: Option<(Rc<Row>, f32)>,
+    pub ime_rect: Option<Rect>,
     pub vertical: f64,
     pub horizontal: f64,
     pub status: String,
@@ -996,18 +1000,22 @@ impl Builder<'_, '_, '_> {
             Role::Button,
             Some(&choice),
         );
-        let value = self.out.query.clone();
         self.button(Filter, input, Style::Secondary, Role::TextInput, None);
         let active = self.state.focus == Some(Filter);
-        let mut shown = value.clone();
+        let mut shown = self.out.query.clone();
+        let mut head = self.out.head;
+        let mut selected = self.out.range.clone();
         if active
             && self.state.field_mode == EntryMode::Editable
             && !self.out.composition.is_empty()
         {
-            shown.insert_str(self.out.head, &self.out.composition)
+            let r = selected.take().map_or(head..head, |r| r.start.0..r.end.0);
+            head = r.start + self.out.composition.len();
+            shown.replace_range(r, &self.out.composition)
         }
         let box_ = input.inset(6. * z);
         let placeholder = shown.is_empty() && !active;
+        let before = self.out.draws.len();
         self.text(
             box_,
             if placeholder {
@@ -1023,9 +1031,14 @@ impl Builder<'_, '_, '_> {
             },
             0.,
         );
+        if !placeholder && self.out.draws.len() > before && self.out.composition.is_empty() {
+            if let Some(Draw::Text { row, x, .. }) = self.out.draws.last() {
+                self.out.field_hit = Some((row.clone(), *x));
+            }
+        }
         if active {
             let mut caret = box_.0;
-            if !shown.is_empty() {
+            if self.out.draws.len() > before {
                 if let Some(Draw::Text {
                     row,
                     mut x,
@@ -1034,12 +1047,13 @@ impl Builder<'_, '_, '_> {
                     clip,
                 }) = self.out.draws.pop()
                 {
-                    let head = row
-                        .x(self.out.head + self.out.composition.len())
-                        .unwrap_or(row.width);
+                    let head = row.x(head).unwrap_or(row.width);
                     x -= (head + 2. * z - box_.2).max(0.);
+                    if let Some((_, origin)) = &mut self.out.field_hit {
+                        *origin = x
+                    }
                     caret = x + head;
-                    if let Some(r) = self.out.range.clone() {
+                    if let Some(r) = selected {
                         for c in &row.cells {
                             if c.range.start < r.end.0 && c.range.end > r.start.0 {
                                 let l = (x + c.left()).max(box_.0);
@@ -1059,7 +1073,9 @@ impl Builder<'_, '_, '_> {
                     });
                 }
             }
-            self.rect(Rect(caret, box_.1, z, box_.3), FOCUS)
+            let cursor = Rect(caret, box_.1, z, box_.3);
+            self.out.ime_rect = Some(cursor);
+            self.rect(cursor, FOCUS)
         }
         for (i, (a, role)) in [(Numbers, Role::CheckBox), (Blink, Role::Switch)]
             .into_iter()
@@ -1105,6 +1121,7 @@ impl Builder<'_, '_, '_> {
         );
         if self.state.outline.expanded {
             let pitch = if self.state.outline.compact { 24. } else { 30. };
+            let value = &self.out.query;
             let matches = if value.is_empty() {
                 self.state.outline.visible(100000)
             } else if let Some(n) = value
@@ -1262,6 +1279,8 @@ impl Shell {
         loading: bool,
     ) -> crate::Result<()> {
         self.draws.clear();
+        self.field_hit = None;
+        self.ime_rect = None;
         self.items.clear();
         self.overlay_start = 0;
         self.presented_overlay = state.overlay;
