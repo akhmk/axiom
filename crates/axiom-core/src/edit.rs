@@ -123,6 +123,13 @@ impl Snapshot {
 /// Exclusive mutable owner. Share snapshots with readers, never a mutable root.
 pub struct TextBuffer(Snapshot);
 impl TextBuffer {
+    // Trial versions must never escape a failed document publication.
+    pub(crate) fn stage(&self) -> Self {
+        Self(self.snapshot())
+    }
+    pub(crate) fn from_root(root: &Snapshot) -> Self {
+        Self(root.clone())
+    }
     /// Create a one-line empty buffer, failing only on identity exhaustion.
     pub fn new() -> Result<Self, Error> {
         Self::from_text("")

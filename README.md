@@ -1,6 +1,6 @@
 # AXIOM
 
-AXIOM is an early-stage native, local-first development environment. The [headless Rust text buffer](docs/engineering/TEXT_BUFFER.md) supports [logical navigation and multi-cursor editing](docs/engineering/CURSOR_ENGINE.md) through a [typed command engine](docs/engineering/COMMANDS.md). The independent CLI checks packaging and command behavior. It does not open files or present an editor.
+AXIOM is an early-stage native, local-first development environment. The [headless Rust text buffer](docs/engineering/TEXT_BUFFER.md) supports [logical navigation and multi-cursor editing](docs/engineering/CURSOR_ENGINE.md) through a [typed command engine](docs/engineering/COMMANDS.md) with [branching undo and optional protected history](docs/engineering/HISTORY.md). The independent CLI checks packaging and command behavior. It does not open files or present an editor.
 
 ## Build and run
 

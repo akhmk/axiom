@@ -87,6 +87,7 @@ pub(super) enum Op {
     Duplicate,
     Enter,
     Exit,
+    Travel(bool),
 }
 use Op::*;
 /// Public metadata for one synchronous, visible, nondeprecated builtin.
@@ -103,9 +104,8 @@ impl Definition {
     /// Required capabilities and history classification.
     pub fn effect(&self) -> Effect {
         match self.op {
-            Insert | Replace | Delete | Erase(_) | Newline | Tab | DeleteLine | Duplicate => {
-                Effect::Edit
-            }
+            Travel(_) | Insert | Replace | Delete | Erase(_) | Newline | Tab | DeleteLine
+            | Duplicate => Effect::Edit,
             Enter | Exit => Effect::Mode,
             Move(..) | To | SelectWord | Lines | All | Reverse | CollapseTo | Clear | Add
             | Remove | Primary | Find(_) => Effect::View,
@@ -129,7 +129,9 @@ impl Definition {
     }
     /// Safe to retain in a structured macro or repeat slot.
     pub fn recordable(&self) -> bool {
-        self.schema() == Schema::Empty && self.effect() != Effect::Mode
+        self.schema() == Schema::Empty
+            && self.effect() != Effect::Mode
+            && !matches!(self.op, Travel(_))
     }
     /// Argument and resource checks. Coordinate admission belongs to planning.
     pub fn validate(&self, major: u16, arg: Arg<'_>, count: usize) -> Result<(), Failure> {
@@ -359,6 +361,26 @@ enum Entry {
 /// Host-owned deterministic index. Reservation never grants execution.
 pub struct Registry(BTreeMap<String, Entry>);
 impl Registry {
+    /// Also admit commands implemented by the document history owner.
+    pub fn with_history() -> Result<Self, Failure> {
+        static TRAVEL: [Definition; 2] = [
+            Definition {
+                id: "editor.history.undo",
+                title: "Undo last edit group",
+                op: Travel(false),
+            },
+            Definition {
+                id: "editor.history.redo",
+                title: "Redo selected edit group",
+                op: Travel(true),
+            },
+        ];
+        let mut r = Self::new()?;
+        for d in &TRAVEL {
+            r.insert(d.id, Entry::Builtin(d))?
+        }
+        Ok(r)
+    }
     /// Validate the entire builtin table once before use.
     pub fn new() -> Result<Self, Failure> {
         let mut r = Self(BTreeMap::new());

@@ -183,7 +183,7 @@ impl Budget {
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::Release)
     }
-    fn check(&self) -> Result<(), Failure> {
+    pub(crate) fn check(&self) -> Result<(), Failure> {
         if self.cancelled.load(Ordering::Acquire) {
             return Err(Failure::Cancelled);
         }
@@ -200,6 +200,13 @@ pub struct Plan<'a> {
     source: Source,
 }
 impl Plan<'_> {
+    pub(crate) fn travel(&self) -> Option<bool> {
+        if let Op::Travel(redo) = self.def.op {
+            Some(redo)
+        } else {
+            None
+        }
+    }
     /// Preview the effect and requirements before dispatch.
     pub fn definition(&self) -> &'static Definition {
         self.def
@@ -246,6 +253,40 @@ pub struct Session<'r> {
     replay: replay::State,
 }
 impl<'r> Session<'r> {
+    pub(crate) fn stage(&self) -> Self {
+        Self {
+            registry: self.registry,
+            view: self.view.clone(),
+            stamp: self.stamp,
+            access: self.access,
+            modes: self.modes.clone(),
+            denied: self.denied.clone(),
+            replay: self.replay.clone(),
+        }
+    }
+    pub(crate) fn restore_view(&mut self, s: &Snapshot, old: &SelectionSet) -> Result<(), Failure> {
+        let restored = old.restore(s, &self.view)?;
+        self.stamp.epoch = self.next()?;
+        self.stamp.version = s.version();
+        self.view = restored;
+        Ok(())
+    }
+    pub(crate) fn check_batch(&self, stamp: Stamp) -> Result<(), Failure> {
+        if self.stamp != stamp {
+            return Err(Failure::Stale);
+        }
+        let a = self.access;
+        if a.disabled
+            || a.read_only
+            || !a.read
+            || !a.write
+            || !a.interact
+            || !self.denied.is_empty()
+        {
+            return Err(Failure::Denied);
+        }
+        Ok(())
+    }
     /// Bind an existing checked view. Each instance gets a fresh incarnation.
     pub fn new(
         registry: &'r Registry,
@@ -419,6 +460,9 @@ impl<'r> Session<'r> {
             source,
             def,
         } = plan;
+        if matches!(def.op, Op::Travel(_)) {
+            return Err(Failure::Unavailable);
+        }
         self.authorize(b.view(), source, def, request.base)?;
         budget.check()?;
         let epoch = self.next()?;
