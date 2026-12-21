@@ -12,7 +12,7 @@ Likelihood and impact H/M/L are ordinal estimates before mitigations, not measur
 |★ Scope expansion|H/H|Product M1, PRD|One Rust workflow, explicit deferrals, change budget|Stop additions that cannot name a displaced item and gate|
 |★ Solo capacity|H/H|Lead M1, availability|One active milestone, timebox experiments, recruit reviewer|Review actual days and maintenance reserve every gate. Cut optional scope on two consecutive overruns|
 |★ GUI lock-in|H/H|UI M1, toolchains|Compare GPUI and lower stack with same input trace|Reject permanent platform fork or inaccessible caret|
-|★ Cross-platform drift|H/H|UI M1–3, OS lab|Native event contracts, supported platform matrix|IME, DPI, clipboard, device loss and focus suite per target|
+|★ Cross-platform drift|H/H|UI M1–3, OS lab|Native event contracts, supported platform matrix|IME, DPI, clipboard, device loss, translated and mirrored focus suite per target|
 |Stale or unauthorized command replay|M/H|Core M2, host adapters|[View stamps and host grants](COMMANDS.md), one-shot completion, bounded text-free replay|Revoke a grant during a chord, macro or pending operation. Any subsequent protected write blocks release.|
 |Deleted text retention or stale checkpoint|H/H|Core and host M2, protected local storage|[Opt-in bounded history](HISTORY.md), verified identities, two independent slots, explicit pruning|Block production persistence without protection or when interrupted writes destroy the last valid generation|
 |★ Text corruption|M/H|Core M1–2, reference oracle|Immutable versions, explicit encodings, differential tests|Any failed round trip blocks merge|

@@ -32,7 +32,17 @@ The [tokens](../../crates/axiom-desktop/src/tokens.rs) use sRGB and physical sna
 
 Use `--high-contrast` for black surfaces, white text, brighter rules and cyan focus. This is an explicit launch option. No OS preference detection. Relative luminance ratios from sRGB tokens before blending are 15.44 for text on paper, 6.38 for quiet on panel, 7.41 for muted on raised, 5.46 for focus on pressed, 7.76 for error on raised and 6.81 for text on selection. Default selection fill against paper is only 2.27. High contrast raises this to 3.55 with 5.92 for selected text. Keep actual readability and assistive review open.
 
-System UI families are Segoe UI, Helvetica Neue and DejaVu Sans with platform fallback. Logical sizes are 12 for small text and metrics, 13 body, 14 wordmark, 21 titles and 16 default editor monospace. Spacing steps are 2, 4, 6, 8, 12, 16, 24 and 32. Retain the Phase 11 Unicode shaper. Labels are English. Action labels and shortcuts have a shared lookup. Format strings, long translations, mirrored layouts and full bidirectional interaction still need localization work.
+System UI families are Segoe UI, Helvetica Neue and DejaVu Sans with platform fallback. Logical sizes are 12 for small text and metrics, 13 body, 14 wordmark, 21 titles and 16 default editor monospace. Spacing steps are 2, 4, 6, 8, 12, 16, 24 and 32. Retain the Phase 11 Unicode shaper.
+
+### Language and direction
+
+Use `--lang en` (default), `--lang ru` or `--lang kk`. Unknown and missing codes fail before a file is opened. The [offline catalog](../../crates/axiom-desktop/src/locale.rs) requires all three strings per entry. English keeps existing command titles. Locale is process-local. System dialogs retain OS chrome. The wordmark, motto, key names, encodings and diagnostic output keep their original spelling. No automatic detection or claim of translation certification.
+
+Use `--rtl` independently to mirror controls, menus, directional focus, gutter and rails. A single reflection maps layout to physical control bounds for paint, semantics and hits. Document offsets, source ordering, horizontal scroll direction and field text remain logical. This exercises shell geometry without implementing a full RTL writing system. Translated headers measure shaped labels and can omit the wordmark at narrow widths. Verify longer labels on each platform font before adding locales. Primary-modifier shortcuts can fall back to known physical letter positions on non-ASCII alphabetic layouts. Preserve ordinary text, composition, AltGr and Latin logical keys.
+
+### Read feedback
+
+Opening reports bytes read across the initial pass and the content recheck. A positive known total drives a progress strip and an accessible value from 0 to 100. The foreground requests a redraw on a whole-percent change. Unknown or empty totals remain indeterminate. Reads check cancellation between blocks up to 32 KiB. Decoding and an outstanding OS read may still take time. Only a successful, current, authorized receipt can switch documents, even at 100 percent.
 
 ## Ownership and effects
 
@@ -76,7 +86,7 @@ All 13 `benchmarks/render.ps1 -Stress` cases passed on the status-fix build, inc
 
 Run `cargo test --release --locked -p axiom-desktop ui_projection_benchmark -- --ignored --nocapture` for 1,000 observations per component using the Phase 04 statistics implementation. Preserve raw samples outside Git. The initial shell projection excludes process startup, discovery and presentation.
 
-For [allocation diagnostics](../../experiments/phase-12/allocations.rs) use a disposable Rust 2024 package outside the workspace. Copy that file as src/main.rs alongside the desktop editor, layout, scene, tokens and ui modules. Use workspace versions of core and workspace via local paths, cosmic-text, unicode-segmentation and accesskit. Start with the workspace lock and resolve only stats_alloc 0.1.10 additionally, offline. Run separately from timing. The development sample recorded 1,281 allocations on first projection and 5,800 allocations plus 500 reallocations across 100 warm updates. Menu and scrolling tree totals were 9,889 and 37,317 allocations per 100 projections. Process-wide counts may include runtime activity. Cache churn and recurring string creation remain optimization candidates.
+For [allocation diagnostics](../../experiments/phase-12/allocations.rs) use a disposable Rust 2024 package outside the workspace. Copy that file as src/main.rs alongside the desktop editor, layout, scene, tokens, locale and ui modules. Use workspace versions of core and workspace via local paths, cosmic-text, unicode-segmentation and accesskit. Start with the workspace lock and resolve only stats_alloc 0.1.10 additionally, offline. Run separately from timing. The development sample recorded 1,281 allocations on first projection and 5,800 allocations plus 500 reallocations across 100 warm updates. Menu and scrolling tree totals were 9,889 and 37,317 allocations per 100 projections. Process-wide counts may include runtime activity. Cache churn and recurring string creation remain optimization candidates.
 
 The local release component run gave the following microseconds, including projection and excluding GPU work. These synthetic samples are sensitive to scheduling and allocator state.
 
@@ -127,6 +137,30 @@ After bootstrap, while the window is drawable and waiting for its first present,
 |9–15, 18–24|Tokens, layout, native renderer, menu and button projections. Explicit contrast mode. Revisit small-screen localization and system theme following.|
 |25–36|Input, selection, tree paging, checked state, overlays, scroll, alerts and progress. The tree is a limited one-level gallery. Rich task progress, deeper hierarchies and broader recovery actions remain open.|
 |37–48|Real document, gutter, welcome screen, command routing, pointer and keyboard focus, async receipts and steady caret. No out-of-window drag capture.|
-|49–58|Visible text and native effects verified as above. Validate physical IME and screen readers per OS, clipboard ownership on isolated hosts, long translations and mirrored UI. No enterprise backend or AI dependency.|
+|49–58|Visible text, localized controls, mirrored layout and native effects verified within the scope below. Validate physical IME and screen readers per OS, clipboard ownership on isolated hosts and language quality. No enterprise backend or AI dependency.|
 |59–68|Geometry, DPI, negative tests, allocation review, release timing, captures and native workflow. Physical Linux and macOS evidence, platform image references, power, 144 Hz, input-to-photon and budgets remain open.|
 |69–77|Private desktop interfaces, existing command schema, [security review](../security/THREAT_MODEL.md) and [handoff](../../PROGRESS.md). No Phase 13 approval.|
+
+### Localized shell and memory review • 2026-12-21
+
+Windows 11, i5-12450H, Intel UHD Vulkan, 150%, 120 Hz, Rust 1.100.1 release. Compared `5c9ac7e` with `0aef61f`. The later disk regression is test-only. Run [render.ps1](../../benchmarks/render.ps1) with matched executable names, separate directories, `-BaselineExecutable` and `-Pairs 6`. Six alternating pairs on the 1 MiB mixed fixture, 120 interactions per process, no cache reset or power control. All 12 completed.
+
+|Median across runs|Before|After|
+|---|---:|---:|
+|First present return, ms|1933.02|1851.27|
+|Overlapping loader, ms|1761.43|1657.76|
+|Sampled peak private, MiB|136.22|123.87|
+|Sampled peak working set, MiB|189.49|177.30|
+|Process CPU, ms|1539.06|1414.06|
+|Median shell preparation, µs|32.40|36.25|
+|p95 shell preparation, µs|358.30|362.40|
+|Median batch preparation, µs|156.50|152.75|
+|p95 input to present return, ms|9.34|9.42|
+
+- The locked Vulkan allocator's memory profile starts at 8 MiB. A disposable 1–8 MiB manual block trial on this host reduced median private peak from 136.03 to 124.97 MiB across six pairs, but startup moved from 1783 to 1918 ms. Keep the advisory change specific to Windows Vulkan integrated Intel adapters. Each final pair also favored smaller private memory. Revert to MemoryUsage on allocation pressure, device regressions or a repeatable frame penalty. The manual profile can also change dedicated allocation thresholds.
+- First present ranged from 1109 to 2144 ms on the candidate. In three separate diagnostic launches, sample only the fixture process's loaded graphics module names every 20 ms until first present. Both NVIDIA and Intel Vulkan driver libraries appeared in all three launches. Loader times were 1730, 1635 and 1135 ms. Sampling perturbs timing. This cannot attribute time to one driver or explain the previous post-loader timeout. Preserve normal driver discovery. No consistent startup improvement demonstrated.
+- The same 10 KiB steady-caret procedure recorded 125 ms CPU in 30.262 s, 118.81 MiB private and 183.26 MiB working set at the end. The 80 MB idle, 300 ms startup and 8 ms p95 goals remain open.
+- All 13 stress cases completed. The 100 MiB case recorded 96.6 µs p95 input processing and 2717.9 µs p95 shell preparation. The busy case completed four scans and four checkpoints. Recheck long-tail layout and large-file variance on a controlled host.
+- Across 100 projections the allocation diagnostic counted 0 warm, 1303 menu and 34334 scrolling tree allocations. Transferring label ownership saved 800 allocations against the intermediate localized build. These are component counts only.
+- To investigate shell variance, run the release `ui_projection_benchmark` test in two six-pair series, reversing the initial order. Verify distinct executables by hash and test inventory before timing. A shared Cargo output initially resolved both paths to one binary and was corrected before sampling. Each run has 1000 samples per mode. Median warm update moved 5.85 → 6.20 µs and 5.95 → 6.20 µs. Notice projection moved 6.45 → 6.90 µs and 6.50 → 6.90 µs. Menu deltas were +0.15 and +0.35 µs. The notice regression exceeds 5% in both series even without GPU work. Preserve localized labels and consistent hit geometry. Profile those projections separately before adding caches.
+- Five normal and five contrast frames matched the earlier references within tolerance. Additionally captured five frames each with `--capture-probe --lang ru` and `--capture-probe --lang kk --rtl`. Reviewed translated text, menus, modal focus and mirrored placement. These localized frames have no approved baseline. The Windows picker and TextPattern procedure above passed in Russian and mirrored Kazakh before the final label ownership optimization. Leave actual screen readers, physical input methods and OS language review open.

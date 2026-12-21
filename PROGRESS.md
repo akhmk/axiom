@@ -5,6 +5,14 @@
 
 ## Phase 12 handoff
 
+### Localized shell, read feedback and Intel memory follow-up
+
+- Continued [draft #12](https://github.com/akhmk/axiom/pull/12) from `5c9ac7e`. Its [five hosted checks](https://github.com/akhmk/axiom/actions/runs/50800979814) apply to the old head only. Check the new run separately. The Xvfb lane now includes a mirrored Kazakh smoke probe.
+- Desktop supports `--lang en|ru|kk` and independent `--rtl` shell geometry. Action IDs, grants, document layout and default language are unchanged. Exercise translated menus, modal isolation, keyboard shortcuts, drag and IME projection in both directions. File open reports two passes of actual bytes. Cancellation, same-length replacement and version checks guard installation.
+- [Local measurements](docs/engineering/NATIVE_UI.md#localized-shell-and-memory-review--2026-12-21) record six paired Windows launches per build, 13 stress cases, allocation counts, 10 reference comparisons, 10 localized captures and native Russian and mirrored Kazakh picker and TextPattern checks. Smaller Vulkan allocation blocks reduced median private peak to 123.87 MiB on integrated Intel. At 118.81 MiB idle and 1851 ms median first present in the paired workload, the goals remain open. Retain prior startup failure evidence.
+- Windows on `2891ef7` passed locked checks and tests on Rust 1.100.1 and 1.85.0 (131 default and 132 all features per toolchain). Also passed formatting, default and all-feature Clippy, no-default and all-feature checks, doc tests, release, nine opt-ins including the native window, CLI smoke, actionlint and cargo-deny. No dependency changes.
+- Continue only Phase 12 qualification. Investigate the first-frame outlier and timing tails, validate native text input, actual assistive clients, isolated clipboards, physical Linux and macOS, energy and display latency. Obtain the approved logo before replacing the wordmark. E3 stays open. Do not merge or start Phase 13.
+
 ### Native interaction and measurement follow-up
 
 - Continue [draft #12](https://github.com/akhmk/axiom/pull/12). The [previous run](https://github.com/akhmk/axiom/actions/runs/50793179823) passed all five jobs at `13d2ad2`. Verify any newer head separately. Do not merge or start Phase 13.

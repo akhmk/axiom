@@ -1,5 +1,7 @@
 # Product requirement coverage
 
+PRD 03–04 and 07 also exercise translated control names, mirrored keyboard traversal, editor hit offsets and cancellation of either file read pass. Keep OS dialog localization separate from application labels. Test language and direction independently of document language and storage authority.
+
 [Phase 12](../engineering/NATIVE_UI.md) covers parts of PRD 01–04, 07 and 16 under ADR 022. Desktop owns modal, clipboard, menu and accessibility actions. Workspace owns identity and durable save receipts. Check modal isolation, keyboard routing, synthetic native round trip, restricted folder access and saved-generation races. E3, assistive coverage and budgets remain open.
 
 The [shell tests](../../crates/axiom-desktop/src/ui_tests.rs) map view-only selection extension to the existing logical position schema. Verify anchor direction, version guards, field limits and scaled geometry. Text disclosure is limited to the active OS adapter and current visible logical lines. Measure the text projection separately from inactive controls. Validate actual Windows TextPattern reading, native cancellation and fresh Save As separately from synthetic GPU comparisons.

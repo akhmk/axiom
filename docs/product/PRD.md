@@ -13,7 +13,7 @@ The [vision](PRODUCT_VISION.md) defines the contract. A priority indicates relea
 
 The [headless runtime validation](../engineering/RUNTIME.md) covers work admission, late results and ordered recovery for 00–02 and part of 07. Native display and service interruption remain separate gates.
 
-[Phase 12](../engineering/NATIVE_UI.md) adds a single-document shell, explicit native dialog and clipboard routes, visible task state and a semantic control tree for 01–04, 07 and 16. Keep acceptance open until keyboard, pointer, IME, assistive and resource gates hold across supported platforms.
+[Phase 12](../engineering/NATIVE_UI.md) adds a single-document shell, explicit native dialog and clipboard routes, byte-based read progress, localized and mirrored shell controls and a semantic control tree for 01–04, 07 and 16. Keep acceptance open until keyboard, pointer, IME, assistive and resource gates hold across supported platforms.
 
 [Phase 11 evidence](../engineering/RENDERING.md) exercises the Windows input, presentation and explicit save path for 01–04 and 07. Keep M3 acceptance open for assistive access, IME, display transitions, clipboard and device recovery across platforms.
 
