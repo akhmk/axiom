@@ -1,5 +1,7 @@
 # Storage decision and workload model
 
+Phase 05 implemented the [buffer contract and measured workloads](../engineering/TEXT_BUFFER.md). [ADR 003](../adr/003.md) now selects Ropey. The original candidate analysis below records prior hypotheses. The actual editable limit is 128 MiB and the reduced-mode viewer remains future work.
+
 Start with a persistent, copy-on-write UTF-8 rope. **Ropey 1.6.1 is the first validation candidate**, behind private concrete functions converting checked byte positions to scalar indices. [Ropey](https://docs.rs/ropey/1.6.1/ropey/struct.Rope.html) documents O(1) clone and indexed conversions. [Crop](https://docs.rs/crop/0.4.3/crop/struct.Rope.html) is the byte-oriented comparator. Validate optional UTF-16 support and invalid-offset behavior. Pin line semantics to LF breaks only, excluding CR immediately before LF from line content. Disable incompatible extra-break features or maintain a separate line index. No custom tree authorized.
 
 |Representation|Local and dispersed edits|Sharing, Unicode, parsing and pressure|

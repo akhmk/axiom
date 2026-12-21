@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 const MIB: u64 = 1024 * 1024;
-fn next(s: &mut u64) -> u64 {
+pub(crate) fn next(s: &mut u64) -> u64 {
     *s = s
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);
@@ -32,7 +32,7 @@ fn blocks(kind: &str) -> io::Result<&'static [&'static str]> {
     };
     Ok(v)
 }
-fn stream(
+pub(crate) fn stream(
     w: &mut impl Write,
     kind: &str,
     size: u64,

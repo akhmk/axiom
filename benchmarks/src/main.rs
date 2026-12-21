@@ -1,4 +1,6 @@
 //! Local AXIOM performance tools. See docs/engineering/BENCHMARKING.md.
+#[cfg(feature = "buffer")]
+mod buffer;
 mod fixture;
 mod measure;
 mod platform;
@@ -20,7 +22,15 @@ fn invalid() -> Error {
 fn run(args: &[String]) -> io::Result<()> {
     let s: Vec<_> = args.iter().map(String::as_str).collect();
     match s.as_slice() {
-        ["--help"] | ["-h"] | [] => println!("{HELP}"),
+        ["--help"] | ["-h"] | [] => {
+            println!("{HELP}");
+            #[cfg(feature = "buffer")]
+            println!("axiom-bench buffer [stress|memory|smoke]");
+        }
+        #[cfg(feature = "buffer")]
+        ["buffer"] => buffer::run("standard")?,
+        #[cfg(feature = "buffer")]
+        ["buffer", mode @ ("stress" | "memory" | "smoke")] => buffer::run(mode)?,
         ["run", out, n] | ["run", out, n, "controlled"] => {
             let n: usize = n.parse().map_err(|_| invalid())?;
             if !(1..=1000).contains(&n) {

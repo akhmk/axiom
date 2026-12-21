@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: cargo fetch --locked
       - run: cargo build --workspace --release --features bench-probe --locked --offline
       - name: Observe a bounded warm session (not an authoritative baseline)
         run: |

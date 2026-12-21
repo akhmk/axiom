@@ -1,0 +1,19 @@
+[package]
+name = "axiom-core"
+description = "Versioned, headless AXIOM text storage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ropey = { version = "=1.6.1", default-features = false, features = ["simd"] }
+unicode-segmentation = "=1.14.0"
+
+[dev-dependencies]
+proptest = { version = "1.9", default-features = false, features = ["std"] }
