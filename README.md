@@ -2,6 +2,8 @@
 
 AXIOM is an early-stage native, local-first development environment. The [headless Rust text buffer](docs/engineering/TEXT_BUFFER.md) supports [logical navigation and multi-cursor editing](docs/engineering/CURSOR_ENGINE.md) through a [typed command engine](docs/engineering/COMMANDS.md) with [branching undo and optional protected history](docs/engineering/HISTORY.md). The independent CLI checks packaging and command behavior. It does not open files or present an editor.
 
+The [local workspace](docs/engineering/WORKSPACE.md) and [bounded runtime](docs/engineering/RUNTIME.md) support background file operations, checked command results and protected session checkpoints in a trusted headless host.
+
 ## Build and run
 
 The [Phase 09 host library](docs/engineering/WORKSPACE.md) adds guarded local saves, multi-root discovery, external change reconciliation and optional encrypted draft and session recovery. No automatic persistence or CLI file operations are enabled.

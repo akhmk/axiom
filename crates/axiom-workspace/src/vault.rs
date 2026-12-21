@@ -31,7 +31,7 @@ pub struct Privacy {
     pub bytes: usize,
 }
 impl Privacy {
-    fn cap(self) -> Result<usize> {
+    pub(crate) fn cap(self) -> Result<usize> {
         if !self.enabled || !self.private {
             return Err(Error::Denied);
         }
@@ -212,21 +212,83 @@ fn header(r: &mut Reader<'_>, id: u128) -> Result<Preview> {
         shutdown: r.flag()?,
     })
 }
-fn serialize(w: &Workspace<'_>, p: Privacy, ts: u64, shutdown: bool) -> Result<Vec<u8>> {
+struct Draft {
+    key: Key,
+    format: Encoding,
+    saved_format: Encoding,
+    path: Option<PathBuf>,
+    base: Option<Revision>,
+    pending: Option<(u128, PathBuf)>,
+    text: Snapshot,
+    saved: Option<Snapshot>,
+    views: Vec<(ViewId, SelectionSet)>,
+    history: Option<store::Frozen>,
+}
+impl Draft {
+    fn dirty(&self) -> bool {
+        self.format != self.saved_format
+            || self.saved.as_ref().is_none_or(|s| !self.text.same_text(s))
+    }
+}
+pub(crate) struct Capture {
+    id: u128,
+    generation: u64,
+    roots: Roots,
+    active: Option<DocumentId>,
+    docs: Vec<Draft>,
+    privacy: Privacy,
+}
+impl Capture {
+    pub(crate) fn new(w: &Workspace<'_>, p: Privacy) -> Result<Self> {
+        p.cap()?;
+        if w.restricted {
+            return Err(Error::Denied);
+        }
+        let mut docs = Vec::new();
+        for d in w.order.iter().map(|k| &w.docs[k]).filter(|d| !d.excluded) {
+            let mut views = Vec::new();
+            for v in d.t.panes() {
+                views.push((v, d.t.view(v)?.view().clone()))
+            }
+            let history = if p.history && d.t.groups() > 0 {
+                Some(store::Frozen::capture(&d.t, p.policy())?)
+            } else {
+                None
+            };
+            docs.push(Draft {
+                key: d.key,
+                format: d.format,
+                saved_format: d.saved_format,
+                path: d.path.clone(),
+                base: d.base.clone(),
+                pending: d.pending.clone(),
+                text: d.t.snapshot().clone(),
+                saved: d.saved.clone(),
+                views,
+                history,
+            });
+        }
+        Ok(Self {
+            id: w.id,
+            generation: w.generation,
+            roots: w.roots.clone(),
+            active: w.active.filter(|id| !w.docs[id].excluded),
+            docs,
+            privacy: p,
+        })
+    }
+}
+fn serialize(w: &Capture, ts: u64, shutdown: bool) -> Result<Vec<u8>> {
+    let p = w.privacy;
     let mut b = Body(vec![], p.cap()? - 40);
     b.put(MAGIC)?;
     b.id(w.id)?;
     b.put(&[cfg!(windows) as u8])?;
     b.num(w.generation.checked_add(1).ok_or(Error::Limit)?)?;
     b.num(ts)?;
-    let docs: Vec<_> = w
-        .order
-        .iter()
-        .map(|k| &w.docs[k])
-        .filter(|d| !d.excluded)
-        .collect();
+    let docs = &w.docs;
     b.num(docs.len() as u64)?;
-    let active = w.active.filter(|id| !w.docs[id].excluded);
+    let active = w.active;
     b.put(&[docs.iter().any(|d| d.dirty()) as u8, shutdown as u8])?;
     b.id(active.map_or(0, |x| x.0))?;
     b.num(w.roots.items.len() as u64)?;
@@ -248,7 +310,7 @@ fn serialize(w: &Workspace<'_>, p: Privacy, ts: u64, shutdown: bool) -> Result<V
     for d in docs {
         b.id(d.key.document)?;
         b.id(d.key.history)?;
-        b.num(d.t.snapshot().version().revision())?;
+        b.num(d.text.version().revision())?;
         b.put(&[d.format as u8, d.saved_format as u8, d.path.is_some() as u8])?;
         if let Some(path) = &d.path {
             b.path(path)?;
@@ -259,17 +321,17 @@ fn serialize(w: &Workspace<'_>, p: Privacy, ts: u64, shutdown: bool) -> Result<V
             b.id(*token)?;
             b.path(path)?
         }
-        b.num(d.t.snapshot().len_bytes() as u64)?;
-        for piece in d.t.snapshot().chunks() {
+        b.num(d.text.len_bytes() as u64)?;
+        for piece in d.text.chunks() {
             b.put(piece.as_bytes())?
         }
-        b.num(d.t.panes().count() as u64)?;
-        for v in d.t.panes() {
+        b.num(d.views.len() as u64)?;
+        for (v, set) in &d.views {
             b.num(v.0)?;
-            b.blob(&store::pack_view(d.t.view(v)?.view())?)?
+            b.blob(&store::pack_view(set)?)?
         }
-        if p.history && d.t.groups() > 0 {
-            b.blob(&store::checkpoint(&d.t, p.policy())?)?
+        if let Some(history) = &d.history {
+            b.blob(&history.encode(p.policy())?)?
         } else {
             b.num(0)?
         }
@@ -608,11 +670,20 @@ impl Vault {
         ts: u64,
         shutdown: bool,
     ) -> Result<Preview> {
-        let cap = p.cap()?;
+        let info = self.persist(Capture::new(w, p)?, ts, shutdown)?;
+        w.generation = info.generation;
+        w.schedule = store::Schedule::default();
+        for d in w.docs.values_mut() {
+            d.protected = (!d.excluded).then(|| d.t.snapshot().version())
+        }
+        Ok(info)
+    }
+    pub(crate) fn persist(&mut self, w: Capture, ts: u64, shutdown: bool) -> Result<Preview> {
+        let cap = w.privacy.cap()?;
         if self.blocked {
             return Err(Error::Damaged);
         }
-        if w.id != self.id || w.restricted {
+        if w.id != self.id {
             return Err(Error::Denied);
         }
         self.verify_slots()?;
@@ -626,7 +697,7 @@ impl Vault {
         if self.slots[self.active].metadata()?.len() > cap as u64 {
             return Err(Error::Limit);
         }
-        let mut b = Zeroizing::new(serialize(w, p, ts, shutdown)?);
+        let mut b = Zeroizing::new(serialize(&w, ts, shutdown)?);
         let info = header(&mut Reader(&b), self.id)?;
         let mut nonce = [0; 24];
         getrandom::fill(&mut nonce).map_err(|_| Error::Denied)?;
@@ -646,11 +717,6 @@ impl Vault {
         self.active = index;
         self.preview = Some(info);
         self.blocked = false;
-        w.generation = info.generation;
-        w.schedule = store::Schedule::default();
-        for d in w.docs.values_mut() {
-            d.protected = (!d.excluded).then(|| d.t.snapshot().version())
-        }
         Ok(info)
     }
     /// Call regularly with monotonic milliseconds and a separate wall-clock timestamp.

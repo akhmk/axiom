@@ -11,6 +11,8 @@ The [vision](PRODUCT_VISION.md) defines the contract. A priority indicates relea
 
 ## P0 • foundation
 
+The [headless runtime validation](../engineering/RUNTIME.md) covers work admission, late results and ordered recovery for 00–02 and part of 07. Native display and service interruption remain separate gates.
+
 |ID / gate|Requirement|Acceptance|
 |---|---|---|
 |00 M2|Lossless text model, UTF-8 with and without BOM, LF, CRLF and mixed endings, safe unsupported input|10,000 seeded edit histories match reference text, ranges and inverses. Unedited save byte-identical. Invalid encodings remain read-only with export path.|

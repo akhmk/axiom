@@ -1,6 +1,6 @@
 # CI strategy
 
-`ci.yml` checks pushes to `main` and pull requests targeting `main` or the Phase 05–08 branches. Native Windows x64 MSVC, Linux x64 GNU and macOS arm64 jobs verify the host triple, reviewed direct dependency graph, tests and smoke workloads through local storage. Linux also tests the Rust 1.85.0 floor in both feature configurations. A separate Linux job runs instrumented history and workspace tests with AddressSanitizer on nightly-2025-10-01. This development-only toolchain does not enter release builds. Results refer only to the exact revision and runners used.
+`ci.yml` checks pushes to `main` and pull requests targeting `main` or the Phase 05–09 branches. Native Windows x64 MSVC, Linux x64 GNU and macOS arm64 jobs verify the host triple, reviewed direct dependency graph, tests and smoke workloads through runtime contention. Linux also tests the Rust 1.85.0 floor in both feature configurations. A separate Linux job runs instrumented history and workspace tests with AddressSanitizer on nightly-2025-10-01. This development-only toolchain does not enter release builds. Results refer only to the exact revision and runners used.
 
 ```text
 cargo fetch --locked
@@ -17,6 +17,8 @@ cargo +1.85.0 test --workspace --all-features --locked --offline
 cargo run --release --locked --offline -p axiom-bench --features buffer -- cursor smoke
 cargo run --release --locked --offline -p axiom-bench --features buffer -- command smoke
 cargo run --release --locked --offline -p axiom-bench --features buffer -- history smoke
+cargo run --release --locked --offline -p axiom-bench --features buffer -- workspace smoke
+cargo run --release --locked --offline -p axiom-bench --features buffer -- runtime smoke
 cargo deny --locked check
 ```
 

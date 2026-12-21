@@ -1,4 +1,6 @@
 //! Disposable native file, command, recovery and watcher integration.
+#[path = "lifecycle/runtime.rs"]
+mod scheduled;
 use axiom_core::{
     Byte, TextBuffer,
     command::{Access, Arg, Budget, Call, Registry, Source},

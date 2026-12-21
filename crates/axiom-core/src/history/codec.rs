@@ -63,26 +63,43 @@ impl Encoder {
     }
 }
 pub(super) fn encode(t: &Timeline<'_>, generation: u64, max: usize) -> Result<Vec<u8>> {
+    image(
+        t.key,
+        [generation, t.root.0, t.current.0, t.high],
+        &t.checkpoint,
+        t.nodes
+            .iter()
+            .map(|(&id, v)| (id, v.selected, v.body.as_deref())),
+        max,
+    )
+}
+pub(super) fn image<'a>(
+    key: Key,
+    header: [u64; 4],
+    base: &Snapshot,
+    nodes: impl ExactSizeIterator<Item = (NodeId, Option<NodeId>, Option<&'a Entry>)>,
+    max: usize,
+) -> Result<Vec<u8>> {
     let mut e = Encoder {
         out: Vec::new(),
         max,
     };
     e.raw(MAGIC)?;
-    for id in [t.key.workspace, t.key.document, t.key.history] {
+    for id in [key.workspace, key.document, key.history] {
         e.raw(&id.to_le_bytes())?
     }
-    for n in [generation, t.root.0, t.current.0, t.high] {
+    for n in header {
         e.num(n)?
     }
-    e.len(t.checkpoint.len_bytes())?;
-    for chunk in t.checkpoint.chunks() {
+    e.len(base.len_bytes())?;
+    for chunk in base.chunks() {
         e.raw(chunk.as_bytes())?
     }
-    e.len(t.nodes.len())?;
-    for (id, v) in &t.nodes {
+    e.len(nodes.len())?;
+    for (id, selected, body) in nodes {
         e.num(id.0)?;
-        e.num(v.selected.map_or(0, |child| child.0))?;
-        let Some(body) = &v.body else { continue };
+        e.num(selected.map_or(0, |child| child.0))?;
+        let Some(body) = body else { continue };
         let m = body.meta;
         e.num(body.parent.0)?;
         e.num(m.first)?;
@@ -199,7 +216,7 @@ impl<'a> Decoder<'a> {
         SelectionSet::recorded(v, entries, primary, next, limit).map_err(|_| Fault::Corrupt)
     }
     fn body(&mut self, t: &Timeline<'_>) -> Result<Entry> {
-        self.charge(size_of::<Vertex>() + 128)?;
+        self.charge(ENTRY_CHARGE)?;
         let parent = NodeId(self.num()?);
         let (first, last, view) = (self.num()?, self.num()?, ViewId(self.num()?));
         let source = match self.byte()? {
@@ -350,7 +367,7 @@ pub(super) fn install(t: &mut Timeline<'_>, bytes: &[u8]) -> Result<()> {
                 .ok_or(Fault::Corrupt)?
                 .children
                 .insert(id);
-            Some(e)
+            Some(Arc::new(e))
         };
         nodes.insert(
             id,

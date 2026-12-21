@@ -1,5 +1,7 @@
 # Scheduling and concurrency
 
+[Phase 10 implementation](../engineering/RUNTIME.md) implements the local CPU, blocking read and single ordered storage domains in axiom-workspace. Stream services and graphical dispatch below remain design targets.
+
 One foreground writer owns current workspace roots and per-window interaction. An immutable snapshot can cross threads by shared ownership. A sync worker pool handles CPU costs. Use one blocking storage lane for journals per active volume within a global cap. Introduce a shared Tokio runtime only when simultaneous subprocess pipes, timers and remote I/O warrant it. Never nest executors or await a response from the event loop.
 
 |Lane|Work and ordering|Saturation response|

@@ -1,7 +1,45 @@
 //! Two independent protected streams owned exclusively by the host.
 //! Synchronization, protection at rest and path safety are host obligations.
+use super::{Entry, NodeId};
 use super::{Fault, Key, Result, Timeline, codec};
 use crate::BufferId;
+use std::sync::Arc;
+type Record = (NodeId, Option<NodeId>, Option<Arc<Entry>>);
+/// Immutable checkpoint input. Keep private and charge while queued.
+pub struct Frozen {
+    key: Key,
+    header: [u64; 4],
+    base: crate::Snapshot,
+    records: Vec<Record>,
+}
+impl Frozen {
+    /// Capture node pointers without copying patch text or closing a typing group.
+    pub fn capture(t: &Timeline<'_>, policy: Policy) -> Result<Self> {
+        policy.capacity()?;
+        Ok(Self {
+            key: t.key,
+            header: [1, t.root.0, t.current.0, t.high],
+            base: t.checkpoint.clone(),
+            records: t
+                .nodes
+                .iter()
+                .map(|(&id, v)| (id, v.selected, v.body.clone()))
+                .collect(),
+        })
+    }
+    /// Encode with the same checked format as the foreground store.
+    pub fn encode(&self, policy: Policy) -> Result<Vec<u8>> {
+        codec::image(
+            self.key,
+            self.header,
+            &self.base,
+            self.records
+                .iter()
+                .map(|(id, child, body)| (*id, *child, body.as_deref())),
+            policy.capacity()?,
+        )
+    }
+}
 /// Serialize one trusted session view using history selection format 1.
 pub fn pack_view(view: &crate::cursor::SelectionSet) -> Result<Vec<u8>> {
     codec::pack(view)

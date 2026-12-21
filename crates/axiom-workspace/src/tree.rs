@@ -22,6 +22,7 @@ pub enum Trust {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Root(pub u128);
 /// Ordered approved directories. Changes invalidate trust.
+#[derive(Clone)]
 pub struct Roots {
     pub(crate) items: Vec<(Root, PathBuf, FileId, Rules)>,
     pub(crate) trust: Trust,

@@ -224,7 +224,7 @@ impl<'r> Workspace<'r> {
         self.roots.trust = Trust::Unknown;
         Ok(())
     }
-    fn admit(&self, g: Grant, id: &str, write: bool) -> Result<()> {
+    pub(crate) fn admit(&self, g: Grant, id: &str, write: bool) -> Result<()> {
         if self.restricted {
             return Err(Error::Denied);
         }
@@ -265,7 +265,7 @@ impl<'r> Workspace<'r> {
     fn get_mut(&mut self, id: DocumentId) -> Result<&mut Document<'r>> {
         self.docs.get_mut(&id).ok_or(Error::Missing)
     }
-    fn insert(
+    pub(crate) fn insert(
         &mut self,
         g: Grant,
         b: TextBuffer,
@@ -433,15 +433,8 @@ impl<'r> Workspace<'r> {
         let Some(p) = d.path() else {
             return Ok(External::Current);
         };
-        d.external = match revision(p) {
-            Ok(r) => match &d.base {
-                None => External::Unknown,
-                Some(old) if *old == r => External::Current,
-                Some(old) if old.id != r.id => External::Replaced,
-                Some(old) if old.digest == r.digest => External::Metadata,
-                _ => External::Changed,
-            },
-            Err(Error::Io(io::ErrorKind::NotFound, _)) => External::Missing,
+        d.external = match compare_revision(&d.base, revision(p)) {
+            Ok(value) => value,
             Err(e) => {
                 d.external = External::Unknown;
                 return Err(e);
@@ -530,6 +523,16 @@ impl<'r> Workspace<'r> {
     }
     /// Reserve the sole save lane. The returned plan can prepare on a worker.
     pub fn plan(&mut self, g: Grant, id: DocumentId, i: Input, target: Target<'_>) -> Result<Save> {
+        self.reserve(g, id, i, target, true)
+    }
+    pub(crate) fn reserve(
+        &mut self,
+        g: Grant,
+        id: DocumentId,
+        i: Input,
+        target: Target<'_>,
+        check_disk: bool,
+    ) -> Result<Save> {
         let d = self.get(id)?;
         if d.saving() {
             return Err(Error::Busy);
@@ -565,7 +568,9 @@ impl<'r> Workspace<'r> {
             return Err(Error::Busy);
         }
         let parent = disk::parent(p)?.1;
-        disk::candidate(p, expected)?;
+        if check_disk {
+            disk::candidate(p, expected)?;
+        }
         let job = Save {
             token: random()?,
             id,
@@ -580,7 +585,9 @@ impl<'r> Workspace<'r> {
             source: i.source,
         };
         let d = self.get_mut(id)?;
-        d.t.boundary();
+        if check_disk {
+            d.t.boundary();
+        }
         d.pending = Some((job.token, job.path.clone()));
         Ok(job)
     }
@@ -652,14 +659,30 @@ impl<'r> Workspace<'r> {
         self.finish(g, job.prepare(), i.millis)
     }
 }
+pub(crate) fn compare_revision(
+    base: &Option<Revision>,
+    current: Result<Revision>,
+) -> Result<External> {
+    Ok(match current {
+        Ok(r) => match base {
+            None => External::Unknown,
+            Some(old) if *old == r => External::Current,
+            Some(old) if old.id != r.id => External::Replaced,
+            Some(old) if old.digest == r.digest => External::Metadata,
+            _ => External::Changed,
+        },
+        Err(Error::Io(io::ErrorKind::NotFound, _)) => External::Missing,
+        Err(e) => return Err(e),
+    })
+}
 /// Single-use captured write, independent of the editor borrow.
 pub struct Save {
-    token: u128,
+    pub(crate) token: u128,
     id: DocumentId,
     path: PathBuf,
     parent: FileId,
-    snapshot: Snapshot,
-    format: Encoding,
+    pub(crate) snapshot: Snapshot,
+    pub(crate) format: Encoding,
     expected: Option<Revision>,
     copy: bool,
     name: &'static str,
@@ -669,6 +692,13 @@ pub struct Save {
 /// Includes preparation failures so finish can release the reservation.
 pub struct Prepared(Save, Result<disk::Stage>);
 impl Save {
+    pub(crate) fn verify(&self) -> Result<()> {
+        disk::candidate(&self.path, self.expected.as_ref())
+    }
+    pub(crate) fn commit(self) -> Result<Revision> {
+        let Prepared(job, result) = self.prepare();
+        result?.publish(job.expected.as_ref())
+    }
     /// Create and synchronize an exclusive sibling. Pass the result to finish even on failure.
     pub fn prepare(self) -> Prepared {
         let stage = disk::Stage::write(&self.path, self.parent, self.token, |w| {

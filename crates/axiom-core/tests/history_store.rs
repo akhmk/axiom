@@ -18,6 +18,38 @@ const KEY: Key = Key {
 };
 const V: ViewId = ViewId(1);
 #[test]
+fn frozen_graph_survives_typing_growth_and_pruning() -> Result<()> {
+    let r = Registry::with_history()?;
+    let mut t = setup(&r, "", KEY)?;
+    let type_one = |t: &mut Timeline<'_>, s: &str| {
+        t.execute(
+            input(t)?,
+            Call {
+                arg: Arg::Text(s),
+                ..Call::new("editor.text.insert")
+            },
+            &Budget::default(),
+        )
+    };
+    for _ in 0..5 {
+        type_one(&mut t, "a")?;
+    }
+    let prior = checkpoint(&t, OK)?;
+    let image = Frozen::capture(&t, OK)?;
+    type_one(&mut t, "b")?;
+    assert_eq!(t.groups(), 1);
+    t.validate()?;
+    t.clear();
+    assert_eq!(image.encode(OK)?, prior);
+    assert!(matches!(
+        image.encode(Policy::default()),
+        Err(Fault::Disabled)
+    ));
+    let mut restored = setup(&r, "aaaaa", KEY)?;
+    restore(&mut restored, OK, &prior)?;
+    restored.validate()
+}
+#[test]
 fn continuous_input_retry_and_acknowledged_expiry() -> Result<()> {
     use std::time::Duration;
     let r = Registry::with_history()?;

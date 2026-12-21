@@ -14,7 +14,7 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
-const G: Grant = Grant {
+pub(crate) const G: Grant = Grant {
     source: Source::Keyboard,
     access: Access {
         read: true,
@@ -39,9 +39,9 @@ fn ok(value: bool) -> Result<()> {
         Err(Error::other("workspace assertion"))
     }
 }
-struct Temp(PathBuf);
+pub(crate) struct Temp(pub(crate) PathBuf);
 impl Temp {
-    fn new() -> Result<Self> {
+    pub(crate) fn new() -> Result<Self> {
         let path = fs::canonicalize(std::env::temp_dir())?.join(format!(
             "axiom-synthetic-{}-{}",
             std::process::id(),

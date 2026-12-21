@@ -2,7 +2,7 @@
 
 ## Before work
 
-- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 09 ends with local workspace and recovery. No Phase 10 work without explicit authorization.
+- Read [progress](PROGRESS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), relevant [decisions](docs/adr/README.md), [PRD](docs/product/PRD.md) and the nearest applicable instructions. Phase 10 ends with the headless runtime. No Phase 11 work without explicit authorization.
 - Check the Phase 01 dependency and reviewed Phase 02 history against origin before branching. Keep stacked changes focused. Do not merge automatically.
 - Inspect Git status, diff, branch, upstream and relevant files. Preserve existing user changes, untracked files, settings and [license](LICENSE). Never reset, clean, overwrite unrelated work, rewrite published history or force-push. Stage explicit paths and review the staged diff. Confirm the intended repository before publishing. No secrets, personal paths or private data in commits.
 - Work on one testable milestone. State the invariant, failing scenario and acceptance test before implementation. Avoid opportunistic dependencies, broad rewrites and unrelated formatting.
@@ -32,6 +32,8 @@ Read the [cursor contract](docs/engineering/CURSOR_ENGINE.md) before changing in
 Read the [command contract](docs/engineering/COMMANDS.md) before changing dispatch. Bind pending work to its originating session stamp. Keep authority and input origin host-owned. Revalidate at execution through the same route for keys, sequences and macros. Preserve argument-free replay, bounded history handoff and denial tests. Do not expose a writer, grant or root to external callers.
 
 Read the [history contract](docs/engineering/HISTORY.md) before changing publication or retention. Use one Timeline per live buffer. Test branching, CRLF seam inverses, monotonic versions, grants, all affected panes and the flat model. Keep maintenance and storage private to the host. Preserve damaged slots and require explicit protected storage. Checkpoint writes are separate from editing and file save.
+
+Read the [runtime contract](docs/engineering/RUNTIME.md) before changing asynchronous work. Keep runtime control host-private. Use distinct owner lifetimes, checked snapshot results, explicit charges, bounded progress and one ordered writer. Do not wait on a worker from input dispatch or inside another job. Preserve cancellation before commit and report the real outcome afterward. Drain write receipts before releasing the host. Test shutdown, interruption, supersession, pressure and the integrated recovery scenario. Use isolated release targets for paired measurements.
 
 ## Verification and handoff
 
