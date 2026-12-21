@@ -1,0 +1,220 @@
+//! Cross-platform visual contracts use deterministic physical bounds, not platform glyph hashes.
+use crate::{
+    Result,
+    actions::Field,
+    editor::{Editor, LOCAL},
+    layout::{Font, Layout, Viewport},
+    probe::Run,
+    stats,
+    ui::{Act, Draw, Menu, Overlay, Rect, Shell, node_id},
+    window::App,
+};
+use axiom_core::command::{Registry, Source};
+use axiom_workspace::{
+    Workspace,
+    runtime::{Limits, Runtime},
+};
+use std::time::{Duration, Instant};
+use winit::{
+    dpi::PhysicalSize,
+    keyboard::{Key, NamedKey as K},
+};
+
+fn fixture(f: impl FnOnce(&mut App<'_, '_>) -> Result<()>) -> Result<()> {
+    let registry = Registry::with_workspace()?;
+    let mut w = Workspace::new(&registry, 12);
+    let id = w.new_document(LOCAL, 0)?;
+    let mut rt = Runtime::new(Limits::compact())?;
+    let host = rt.host(&mut w, None)?;
+    let e = Editor {
+        host,
+        id,
+        start: Instant::now(),
+    };
+    let layout = Layout::new().map_err(|_| "fonts")?;
+    let v = Viewport::new(960, 640, 1., Font::default()).map_err(|_| "size")?;
+    let mut a = App::new(e, layout, v, Default::default(), true, Run::default());
+    a.resize(PhysicalSize::new(960, 640), 1.);
+    a.field = Some(Field::new(&registry)?);
+    let result = f(&mut a);
+    drop(a);
+    assert!(rt.shutdown(Duration::from_secs(5))?);
+    result
+}
+fn project(a: &mut App<'_, '_>) -> Result<()> {
+    let (s, v) = a.editor.state()?;
+    let f = a
+        .layout
+        .prepare(s, v, &mut a.view, false)
+        .map_err(|_| "layout")?;
+    a.shell
+        .build(&mut a.layout, &a.ui, &a.editor, &f, a.loading.is_some())?;
+    a.frame = Some(f);
+    Ok(())
+}
+
+#[test]
+fn visual_shell_and_modal_regression() -> Result<()> {
+    fixture(|a| {
+        a.editor.insert("hello 👩🏽‍💻\r\nمرحبا")?;
+        for z in [1., 1.25, 1.5, 2., 3.] {
+            let width = (640. * z) as u32;
+            let height = (400. * z) as u32;
+            a.resize(PhysicalSize::new(width, height), z);
+            project(a)?;
+            let Rect(left, top, w, h) = a.shell.editor;
+            assert_eq!(left, (54. * z as f32).round());
+            assert_eq!(top, (38. * z as f32).round());
+            assert_eq!(w + left + (10. * z as f32).round(), width as f32);
+            assert_eq!(h + top + (36. * z as f32).round(), height as f32);
+            assert_eq!(a.shell.hit(left, top), Some(Act::Editor));
+            assert_eq!(a.shell.hit(left - 1., top), None);
+            assert!(a.shell.draws.iter().any(|op|matches!(op,Draw::Fill(Rect(_,y,_,_),color) if *color==crate::tokens::PANEL && *y==0.)));
+            a.activate(Act::Close, Source::Keyboard)?;
+            project(a)?;
+            assert_eq!(a.shell.hit(left, top), None);
+            let active = &a.shell.items[a.shell.overlay_start..];
+            assert_eq!(active.len(), 3);
+            assert_eq!(active[1].action, Act::Cancel);
+            assert!(
+                active
+                    .windows(2)
+                    .all(|p| p[0].rect.0 > p[1].rect.0 + p[1].rect.2)
+            );
+            let tree = a.shell.tree(&a.ui);
+            assert_eq!(tree.focus, node_id(Act::Cancel));
+            assert_eq!(tree.nodes.len(), 4);
+            assert!(tree.nodes.iter().all(|(n, _)| *n != node_id(Act::Editor)));
+            a.assist(node_id(Act::All), accesskit::Action::Click)?;
+            a.route(Key::Character("x".into()), Some("x"))?;
+            assert_eq!(
+                a.editor.state()?.0.chunks().collect::<String>(),
+                "hello 👩🏽‍💻\r\nمرحبا"
+            );
+            a.route(Key::Named(K::Tab), None)?;
+            assert_eq!(a.ui.focus, Some(Act::Discard));
+            a.route(Key::Named(K::Escape), None)?;
+            assert!(a.ui.focus.is_none() && a.editor.dirty());
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn keyboard_and_pointer_use_current_commands() -> Result<()> {
+    fixture(|a| {
+        a.ui.welcome = true;
+        project(a)?;
+        assert!(!a.editor.dirty());
+        a.route(Key::Named(K::Tab), None)?;
+        assert_eq!(a.ui.focus, Some(Act::New));
+        a.route(Key::Named(K::Enter), None)?;
+        a.route(Key::Character("a".into()), Some("a"))?;
+        project(a)?;
+        a.route(Key::Named(K::F10), None)?;
+        project(a)?;
+        a.route(Key::Named(K::ArrowRight), None)?;
+        project(a)?;
+        assert!(matches!(a.ui.overlay, Some(Overlay::Popup(Menu::Edit, ..))));
+        assert_eq!(a.ui.focus, Some(Act::Undo));
+        a.route(Key::Named(K::Enter), None)?;
+        assert!(a.editor.state()?.0.is_empty());
+        project(a)?;
+        a.activate(Act::Menu(Menu::Edit), Source::Pointer)?;
+        project(a)?;
+        let r = a
+            .shell
+            .items
+            .iter()
+            .find(|i| i.action == Act::Redo)
+            .ok_or("redo")?
+            .rect;
+        a.motion(r.0 + 2., r.1 + 2.)?;
+        a.pointer_event(false, true, true)?;
+        a.pointer_event(false, true, false)?;
+        assert_eq!(a.editor.state()?.0.chunks().collect::<String>(), "a");
+        a.ui.notify("Conflict", true);
+        a.ui.notify("Saved", false);
+        assert_eq!(a.ui.notice.as_ref().map(|n| n.text), Some("Conflict"));
+        Ok(())
+    })
+}
+#[test]
+fn bounded_gallery_reuses_selection_commands() -> Result<()> {
+    fixture(|a| {
+        a.ui.gallery = true;
+        a.ui.outline.expanded = true;
+        a.outline(99999);
+        project(a)?;
+        assert_eq!(a.ui.outline.visible(100000), 99994..100000);
+        assert!(a.shell.items.len() < 16);
+        a.activate(Act::Filter, Source::Keyboard)?;
+        a.filter("editor.text.insert", Some("456"))?;
+        project(a)?;
+        assert!(a.shell.items.iter().any(|i| i.action == Act::Choose(455)));
+        a.filter("editor.selection.select_all", None)?;
+        a.filter("editor.text.insert", Some("日"))?;
+        a.filter("editor.text.insert", Some("\n"))?;
+        assert_eq!(a.shell.query, "日");
+        assert!(a.editor.state()?.0.is_empty());
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "release component timing only"]
+fn ui_projection_benchmark() -> Result<()> {
+    fixture(|a| {
+        a.editor.insert(&"fn main() {}\n".repeat(500))?;
+        project(a)?;
+        let frame = a.frame.as_ref().ok_or("frame")?;
+        for mode in [
+            "initialize",
+            "update",
+            "menu",
+            "modal",
+            "tree",
+            "focus",
+            "notice",
+            "progress",
+            "semantics",
+        ] {
+            let mut ns = Vec::with_capacity(1000);
+            for i in 0..1000 {
+                a.ui = Default::default();
+                a.shell.progress = None;
+                let t = Instant::now();
+                match mode {
+                    "initialize" => {
+                        a.shell = Shell::default();
+                        a.shell.resize(960, 640, 1.)
+                    }
+                    "menu" => a.ui.open(Overlay::Popup(Menu::File, 80., 38.)),
+                    "modal" => a.ui.open(Overlay::Confirm(Act::Close)),
+                    "tree" => {
+                        a.ui.gallery = true;
+                        a.ui.outline.expanded = true;
+                        a.ui.outline.select(i * 97, 100000)
+                    }
+                    "focus" => a.ui.focus = a.shell.cycle(Some(Act::Editor), i % 2 == 0),
+                    "notice" => a.ui.notify("File saved", false),
+                    "progress" => a.shell.progress = Some(format!("Opening {i}")),
+                    _ => a.ui.relative = i % 2 == 0,
+                }
+                a.shell
+                    .build(&mut a.layout, &a.ui, &a.editor, frame, mode == "progress")?;
+                if mode == "semantics" {
+                    std::hint::black_box(a.shell.tree(&a.ui));
+                }
+                std::hint::black_box(&a.shell.draws);
+                ns.push(t.elapsed().as_nanos() as u64)
+            }
+            let s = stats::summarize(&ns)?;
+            println!(
+                "ns\t{mode}\t{}\t{}\t{:?}\t{:?}\t{ns:?}",
+                s.n, s.median, s.p95, s.p99
+            )
+        }
+        Ok(())
+    })
+}

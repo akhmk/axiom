@@ -1,5 +1,6 @@
 //! Opt in only on a graphical workstation. The child owns a native main thread.
 use std::process::Command;
+use {accesskit as _, accesskit_winit as _, arboard as _, rfd as _};
 use {
     axiom_core as _, axiom_workspace as _, cosmic_text as _, pollster as _, proptest as _,
     unicode_segmentation as _, wgpu as _, winit as _,
@@ -26,7 +27,13 @@ fn native_file_round_trip() -> std::io::Result<()> {
 }
 #[test]
 fn synthetic_probes_never_take_a_user_path() -> std::io::Result<()> {
-    for mode in ["--probe", "--busy", "--many"] {
+    for mode in [
+        "--probe",
+        "--busy",
+        "--many",
+        "--clipboard-probe",
+        "--capture-probe",
+    ] {
         let output = Command::new(env!("CARGO_BIN_EXE_axiom-desktop"))
             .args([mode, "forbidden.txt"])
             .output()?;

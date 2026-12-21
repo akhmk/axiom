@@ -63,6 +63,9 @@ impl Drop for Fixture {
 }
 #[derive(Default)]
 pub struct Run {
+    pub ui_times: Vec<u64>,
+    pub clipboard: bool,
+    pub fixture: Option<PathBuf>,
     pub mode: Mode,
     pub done: bool,
     pub expect_loss: bool,
@@ -76,7 +79,32 @@ pub struct Run {
     pub checkpoints: usize,
     pub scans: usize,
 }
+/// Synthetic probe only. Write BGRA samples to the caller's stream, never to a workspace path.
+pub fn capture(
+    i: usize,
+    w: u32,
+    h: u32,
+    pitch: u32,
+    pixels: &[u8],
+    bgra: bool,
+) -> std::result::Result<(), crate::gpu::Fault> {
+    use std::fmt::Write;
+    let mut out = String::with_capacity((w * h * 8) as usize);
+    for row in pixels.chunks_exact(pitch as usize) {
+        for p in row[..(w * 4) as usize].chunks_exact(4) {
+            let (r, b) = if bgra { (p[2], p[0]) } else { (p[0], p[2]) };
+            write!(&mut out, "{b:02x}{:02x}{r:02x}ff", p[1])
+                .map_err(|_| crate::gpu::Fault::Budget)?
+        }
+    }
+    println!("bgra\t{i}\t{w}\t{h}\t{out}");
+    Ok(())
+}
 impl Run {
+    pub fn capture_step(&self, enabled: bool) -> Option<usize> {
+        (enabled && self.mode == Mode::Smoke && matches!(self.step, 0 | 12 | 15 | 18 | 19))
+            .then_some(self.step)
+    }
     pub fn has_presented(&self) -> bool {
         self.previous.is_some()
     }
@@ -174,6 +202,11 @@ impl Run {
                 s.n, s.median, s.p95, s.p99
             );
         }
+        let u = stats::summarize(&self.ui_times)?;
+        println!(
+            "ns\tui\t{}\t{}\t{:?}\t{:?}\t{:?}",
+            u.n, u.median, u.p95, u.p99, self.ui_times
+        );
         let pacing = &self.samples[4];
         println!(
             "submit_fps\t{:.2}\tscans\t{}\tcheckpoints\t{}",
@@ -190,6 +223,8 @@ impl App<'_, '_> {
         if self.editor.start.elapsed() > Duration::from_secs(60) {
             return Err("probe timeout".into());
         }
+        use crate::ui::{Act, Overlay};
+        use axiom_core::command::Source;
         let i = self.run.step;
         let t = Instant::now();
         let mods = ModifiersState::empty();
@@ -201,7 +236,14 @@ impl App<'_, '_> {
         match self.run.mode {
             Mode::Interactive => return Ok(()),
             Mode::Smoke => match i {
-                0 => self.click(self.view.margin(), 2., false)?,
+                0 => {
+                    self.motion(
+                        self.shell.editor.0 + self.view.margin(),
+                        self.shell.editor.1 + 2.,
+                    )?;
+                    self.pointer_event(false, true, true)?;
+                    self.pointer_event(false, true, false)?;
+                }
                 1 => self.key(Key::Character("X".into()), Some("X"), mods)?,
                 2 => self.key(Key::Character("z".into()), None, ctrl)?,
                 3 => {
@@ -230,7 +272,7 @@ impl App<'_, '_> {
                 }
                 8 => {
                     let w = self.window.as_ref().ok_or("missing window")?;
-                    if (self.view.width, self.view.height) != (810, 510)
+                    if (self.shell.width, self.shell.height) != (810, 510)
                         || w.inner_size() != PhysicalSize::new(810, 510)
                     {
                         // Resize may complete asynchronously. Wait for the OS
@@ -253,12 +295,87 @@ impl App<'_, '_> {
                     if self.view.font.size != 17. {
                         return Err("zoom failed".into());
                     }
-                    self.key(Key::Character("s".into()), None, ctrl)?
+                    self.activate(Act::Save, Source::Keyboard)?
                 }
                 _ if self.editor.host.busy() => return Ok(()),
-                _ => {
-                    if self.editor.dirty() {
+                11 => {
+                    if self.editor.dirty() || !self.shell.status.contains("Saved") {
                         return Err("unsaved".into());
+                    }
+                    self.route(Key::Named(NamedKey::ContextMenu), None)?
+                }
+                12 => {
+                    if !matches!(
+                        self.ui.overlay,
+                        Some(Overlay::Popup(crate::ui::Menu::Context, ..))
+                    ) {
+                        return Err("missing context menu".into());
+                    }
+                    self.assist(crate::ui::node_id(Act::All), accesskit::Action::Click)?
+                }
+                13 => {
+                    let (s, v) = self.editor.state()?;
+                    if v.primary().selection.range().end.0 != s.len_bytes() {
+                        return Err("select all".into());
+                    }
+                    if self.run.clipboard {
+                        self.activate(Act::Copy, Source::Keyboard)?;
+                        self.activate(Act::Cut, Source::Keyboard)?;
+                        if !self.editor.state()?.0.is_empty() {
+                            return Err("cut".into());
+                        }
+                        self.activate(Act::Paste, Source::Keyboard)?;
+                        if self.editor.state()?.0.chunks().collect::<String>()
+                            != format!("X{}", SOURCE.repeat(256))
+                        {
+                            return Err("paste".into());
+                        }
+                    }
+                    self.editor.insert("disposable")?;
+                }
+                14 => self.activate(Act::Close, Source::Keyboard)?,
+                15 => {
+                    if !matches!(self.ui.overlay, Some(Overlay::Confirm(Act::Close)))
+                        || self.ui.focus != Some(Act::Cancel)
+                    {
+                        return Err("modal focus".into());
+                    }
+                    self.route(Key::Named(NamedKey::Escape), None)?
+                }
+                16 => {
+                    if !self.editor.dirty() {
+                        return Err("lost draft".into());
+                    }
+                    self.activate(Act::Close, Source::Keyboard)?
+                }
+                17 => self.activate(Act::Discard, Source::Pointer)?,
+                18 => {
+                    if !self.ui.welcome || self.editor.dirty() {
+                        return Err("close".into());
+                    }
+                    self.begin_load(self.run.fixture.clone().ok_or("fixture")?, Source::Keyboard)?
+                }
+                19 => {
+                    if self.shell.progress.is_none()
+                        || self.shell.items.iter().all(|i| i.action != Act::Stop)
+                    {
+                        return Err("missing progress".into());
+                    }
+                    self.activate(Act::Stop, Source::Keyboard)?
+                }
+                _ if self.loading.is_some() => return Ok(()),
+                20 => {
+                    if !self.ui.welcome {
+                        return Err("cancelled load installed".into());
+                    }
+                    self.begin_load(self.run.fixture.clone().ok_or("fixture")?, Source::Keyboard)?
+                }
+                _ => {
+                    if self.ui.welcome
+                        || self.editor.state()?.0.len_bytes() != SOURCE.len() * 256 + 1
+                        || self.editor.dirty()
+                    {
+                        return Err("close".into());
                     }
                     self.run.finish()?;
                     el.exit();

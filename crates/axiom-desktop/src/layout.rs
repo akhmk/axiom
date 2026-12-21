@@ -57,6 +57,12 @@ pub struct Viewport {
     frac: f32,
 }
 impl Viewport {
+    pub fn top(&self) -> f64 {
+        self.first as f64 + self.frac as f64
+    }
+    pub fn left(&self) -> f32 {
+        self.x
+    }
     pub fn new(width: u32, height: u32, scale: f32, font: Font) -> Result<Self> {
         if !(1..=MAX_SIDE).contains(&width)
             || !(1..=MAX_SIDE).contains(&height)

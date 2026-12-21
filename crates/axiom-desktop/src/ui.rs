@@ -1,0 +1,1371 @@
+//! Foreground-only interaction state. Controls carry typed actions, never grants.
+use crate::{
+    editor::Editor as Document,
+    layout::{Frame, Layout, Row, Viewport},
+    scene::Color,
+    tokens::*,
+};
+use accesskit::{Action as Assist, Node, NodeId, Rect as Bounds, Role, Tree, TreeUpdate};
+use axiom_core::command::Source;
+use axiom_workspace::{Encoding, ViewId};
+use cosmic_text::Wrap;
+use std::{collections::HashMap, rc::Rc, time::Instant};
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Menu {
+    File,
+    Edit,
+    Selection,
+    View,
+    Help,
+    Context,
+}
+use self::Menu::*;
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Act {
+    Editor,
+    Menu(Menu),
+    New,
+    Open,
+    Folder,
+    Save,
+    SaveAs,
+    Close,
+    Quit,
+    Undo,
+    Redo,
+    Copy,
+    Cut,
+    Paste,
+    All,
+    Word,
+    Line,
+    Clear,
+    ZoomIn,
+    ZoomOut,
+    Blink,
+    Numbers,
+    About,
+    Cancel,
+    Discard,
+    Stop,
+    Vertical,
+    Horizontal,
+    Filter,
+    Expand,
+    Choose(usize),
+    Density(bool),
+    Dismiss,
+}
+use Act::*;
+pub const FILE: &[Act] = &[New, Open, Folder, Save, SaveAs, Close, Quit];
+pub const EDIT: &[Act] = &[Undo, Redo, Cut, Copy, Paste, All];
+impl Act {
+    pub fn requires_document(self) -> bool {
+        matches!(
+            self,
+            Undo | Redo | Save | SaveAs | Close | Copy | Cut | Paste | All | Word | Line | Clear
+        )
+    }
+    pub fn entries(m: Menu) -> &'static [Self] {
+        match m {
+            File => FILE,
+            Edit | Context => EDIT,
+            Selection => &[All, Word, Line, Clear],
+            View => &[ZoomIn, ZoomOut, Numbers, Blink],
+            Help => &[About],
+        }
+    }
+    pub fn command(self) -> Option<&'static str> {
+        Some(match self {
+            New => "document.new",
+            Open => "document.open",
+            Save => "document.save",
+            SaveAs => "document.save_as",
+            Close => "document.close",
+            Undo => "editor.history.undo",
+            Redo => "editor.history.redo",
+            Cut => "editor.text.delete",
+            Paste => "editor.text.insert",
+            All => "editor.selection.select_all",
+            Word => "editor.selection.word",
+            Line => "editor.selection.line",
+            Clear => "editor.multicursor.clear",
+            _ => return None,
+        })
+    }
+    pub fn enabled(self, e: &Document<'_, '_>, loading: bool) -> bool {
+        if loading && !matches!(self, Stop | Dismiss) {
+            return false;
+        }
+        if e.host.busy()
+            && matches!(
+                self,
+                Open | Folder | New | Close | Quit | Save | SaveAs | Discard
+            )
+        {
+            return false;
+        }
+        let Ok(doc) = e.host.workspace().get(e.id) else {
+            return false;
+        };
+        let t = doc.history();
+        let Ok(s) = t.view(ViewId(1)) else {
+            return false;
+        };
+        let command = if self == Save && doc.path().is_none() {
+            SaveAs.command()
+        } else {
+            self.command()
+        };
+        if command.is_some_and(|id| {
+            s.definition(id)
+                .and_then(|d| s.availability(Source::Keyboard, d))
+                .is_err()
+        }) {
+            return false;
+        }
+        match self {
+            Undo => t.can_undo(),
+            Redo => t.redo_target().is_some(),
+            Copy | Cut => s
+                .view()
+                .cursors()
+                .iter()
+                .any(|c| !c.selection.range().is_empty()),
+            Clear => s.view().cursors().len() > 1,
+            _ => true,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Editor => "Editor",
+            Menu(m) => match m {
+                File => "File",
+                Edit => "Edit",
+                Selection => "Selection",
+                View => "View",
+                Help => "Help",
+                Context => "Editor actions",
+            },
+            New => "New file",
+            Open => "Open file…",
+            Folder => "Open folder…",
+            Save => "Save",
+            SaveAs => "Save as…",
+            Close => "Close file",
+            Quit => "Quit",
+            Undo => "Undo",
+            Redo => "Redo",
+            Copy => "Copy",
+            Cut => "Cut",
+            Paste => "Paste",
+            All => "Select all",
+            Word => "Select word",
+            Line => "Select line",
+            Clear => "Clear extra cursors",
+            ZoomIn => "Zoom in",
+            ZoomOut => "Zoom out",
+            Blink => "Blink caret",
+            Numbers => "Relative numbers",
+            About => "About AXIOM",
+            Cancel => "Cancel",
+            Discard => "Discard changes",
+            Stop => "Cancel task",
+            Vertical => "Vertical scroll",
+            Horizontal => "Horizontal scroll",
+            Filter => "Filter components",
+            Expand => "Components",
+            Choose(_) => "Item",
+            Density(true) => "Compact",
+            Density(false) => "Balanced",
+            Dismiss => "Dismiss",
+        }
+    }
+    pub fn shortcut(self) -> &'static str {
+        match self {
+            New => "N",
+            Open => "O",
+            Folder => "Shift+O",
+            Save => "S",
+            SaveAs => "Shift+S",
+            Close => "W",
+            Quit => "Q",
+            Undo => "Z",
+            Redo => "Shift+Z",
+            Copy => "C",
+            Cut => "X",
+            Paste => "V",
+            All => "A",
+            ZoomIn => "+",
+            ZoomOut => "-",
+            _ => "",
+        }
+    }
+    fn hint(self) -> String {
+        if self.shortcut().is_empty() {
+            String::new()
+        } else {
+            format!(
+                "{}+{}",
+                if cfg!(target_os = "macos") {
+                    "Cmd"
+                } else {
+                    "Ctrl"
+                },
+                self.shortcut()
+            )
+        }
+    }
+    pub fn shortcut_action(s: &str, shift: bool) -> Option<Self> {
+        let key = if s == "=" { "+" } else { s };
+        if key.eq_ignore_ascii_case("y") {
+            return Some(Redo);
+        }
+        FILE.iter()
+            .chain(EDIT)
+            .chain(&[ZoomIn, ZoomOut])
+            .copied()
+            .find(|a| {
+                let sh = a.shortcut();
+                !sh.is_empty()
+                    && sh.trim_start_matches("Shift+").eq_ignore_ascii_case(key)
+                    && (key == "+" || shift == sh.starts_with("Shift+"))
+            })
+    }
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rect(pub f32, pub f32, pub f32, pub f32);
+impl Rect {
+    pub fn has(self, x: f32, y: f32) -> bool {
+        x >= self.0 && y >= self.1 && x < self.0 + self.2 && y < self.1 + self.3
+    }
+    fn inset(self, p: f32) -> Self {
+        Self(
+            self.0 + p,
+            self.1 + p,
+            (self.2 - 2. * p).max(0.),
+            (self.3 - 2. * p).max(0.),
+        )
+    }
+    pub fn place(self, width: f32, height: f32) -> Self {
+        let w = self.2.min(width);
+        let h = self.3.min(height);
+        Self(
+            self.0.clamp(0., width - w),
+            self.1.clamp(0., height - h),
+            w,
+            h,
+        )
+    }
+    pub fn array(self) -> [f32; 4] {
+        [self.0, self.1, self.2, self.3]
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Overlay {
+    Popup(Menu, f32, f32),
+    Confirm(Act),
+    Info,
+}
+#[derive(Default)]
+pub struct Outline {
+    pub expanded: bool,
+    pub first: usize,
+    pub selected: usize,
+    pub compact: bool,
+}
+impl Outline {
+    pub fn visible(&self, count: usize) -> std::ops::Range<usize> {
+        self.first.min(count)..self.first.saturating_add(6).min(count)
+    }
+    pub fn select(&mut self, n: usize, count: usize) {
+        self.selected = n.min(count.saturating_sub(1));
+        self.first = self
+            .first
+            .clamp(self.selected.saturating_sub(5), self.selected)
+            .min(count.saturating_sub(6))
+    }
+}
+pub struct Notice {
+    pub text: &'static str,
+    pub expires: Option<Instant>,
+    pub color: Color,
+}
+#[derive(Default)]
+pub struct State {
+    pub tooltip_visible: bool,
+    pub overlay: Option<Overlay>,
+    pub focus: Option<Act>,
+    restore: Option<Act>,
+    pub hover: Option<Act>,
+    pub pressed: Option<Act>,
+    pub notice: Option<Notice>,
+    pub tip: Option<Instant>,
+    pub relative: bool,
+    pub gallery: bool,
+    pub welcome: bool,
+    pub outline: Outline,
+    pub folder: bool,
+    pub drag: Option<(Act, f32, f64)>,
+}
+impl State {
+    pub fn open(&mut self, o: Overlay) {
+        if self.overlay.is_none() {
+            self.restore = self.focus
+        }
+        self.overlay = Some(o);
+        self.pressed = None;
+        self.tip = None;
+        self.hover = None;
+        self.drag = None;
+        self.focus = Some(match o {
+            Overlay::Popup(m, ..) => Act::entries(m)[0],
+            _ => Cancel,
+        });
+    }
+    pub fn dismiss(&mut self) {
+        if self.overlay.take().is_some() {
+            self.focus = self.restore.take()
+        } else {
+            self.focus = None
+        }
+        self.hover = None;
+        self.pressed = None;
+        self.tip = None
+    }
+    pub fn notify(&mut self, text: &'static str, critical: bool) {
+        if !critical && self.notice.as_ref().is_some_and(|n| n.expires.is_none()) {
+            return;
+        }
+        self.notice = Some(Notice {
+            text,
+            expires: (!critical).then(|| Instant::now() + NOTICE),
+            color: if critical { ERROR } else { SUCCESS },
+        })
+    }
+}
+pub struct Control {
+    pub action: Act,
+    pub role: Role,
+    pub rect: Rect,
+    pub enabled: bool,
+    pub label: String,
+    pub checked: Option<bool>,
+}
+pub enum Draw {
+    Fill(Rect, Color),
+    Text {
+        row: Rc<Row>,
+        x: f32,
+        y: f32,
+        color: Color,
+        clip: Rect,
+    },
+}
+#[derive(Default)]
+pub struct Shell {
+    // Presentation only. Close and save always consult the live document.
+    modified: Option<(
+        axiom_core::Version,
+        Option<axiom_core::Version>,
+        Encoding,
+        bool,
+    )>,
+    pub capture: Option<usize>,
+    pub width: u32,
+    pub height: u32,
+    pub editor: Rect,
+    pub scale: f32,
+    pub items: Vec<Control>,
+    pub draws: Vec<Draw>,
+    pub overlay_start: usize,
+    pub presented_overlay: Option<Overlay>,
+    pub range: Option<std::ops::Range<axiom_core::Byte>>,
+    pub head: usize,
+    pub blink: bool,
+    pub query: String,
+    pub composition: String,
+    pub vertical: f64,
+    pub horizontal: f64,
+    pub status: String,
+    pub progress: Option<String>,
+    cache: HashMap<(Type, String), Rc<Row>>,
+}
+impl Shell {
+    pub fn saved(&mut self) {
+        self.modified = None
+    }
+    pub fn resize(&mut self, w: u32, h: u32, z: f32) {
+        if z != self.scale {
+            self.cache.clear()
+        }
+        self.width = w;
+        self.height = h;
+        self.scale = z;
+        let top = (HEADER * z).round();
+        let left = (54. * z).round();
+        self.editor = Rect(
+            left,
+            top,
+            (w as f32 - left - (RAIL * z).round()).max(1.),
+            (h as f32 - top - ((FOOTER + RAIL) * z).round()).max(1.),
+        )
+    }
+    pub fn hit(&self, x: f32, y: f32) -> Option<Act> {
+        self.items
+            .iter()
+            .skip(self.overlay_start)
+            .rev()
+            .find(|i| i.rect.has(x, y))
+            .map(|i| i.action)
+    }
+    pub fn cycle(&self, focus: Option<Act>, reverse: bool) -> Option<Act> {
+        let list: Vec<_> = self
+            .items
+            .iter()
+            .skip(self.overlay_start)
+            .filter(|i| i.enabled && !matches!(i.action, Horizontal | Vertical))
+            .map(|i| i.action)
+            .collect();
+        if list.is_empty() {
+            return None;
+        }
+        let idx = list.iter().position(|a| Some(*a) == focus);
+        Some(
+            list[if reverse {
+                (idx.unwrap_or(0) + list.len() - 1) % list.len()
+            } else {
+                idx.map_or(0, |i| (i + 1) % list.len())
+            }],
+        )
+    }
+    pub fn tree(&self, state: &State) -> TreeUpdate {
+        let mut root = Node::new(
+            if matches!(state.overlay, Some(Overlay::Confirm(_) | Overlay::Info)) {
+                Role::Dialog
+            } else {
+                Role::Window
+            },
+        );
+        root.set_label(match state.overlay {
+            Some(Overlay::Confirm(_)) => "Save changes?",
+            Some(Overlay::Info) => "About AXIOM",
+            _ => "AXIOM",
+        });
+        let mut nodes = vec![];
+        let mut focus = NodeId(0);
+        for item in self.items.iter().skip(self.overlay_start) {
+            let Rect(x, y, w, h) = item.rect;
+            let mut n = Node::new(item.role);
+            n.set_label(item.label.clone());
+            n.set_bounds(Bounds {
+                x0: x as f64,
+                y0: y as f64,
+                x1: (x + w) as f64,
+                y1: (y + h) as f64,
+            });
+            let id = node_id(item.action);
+            if item.enabled {
+                n.add_action(Assist::Focus);
+                if !matches!(item.action, Vertical | Horizontal) {
+                    n.add_action(Assist::Click);
+                }
+            } else {
+                n.set_disabled()
+            }
+            if let Some(v) = item.checked {
+                n.set_toggled(if v {
+                    accesskit::Toggled::True
+                } else {
+                    accesskit::Toggled::False
+                })
+            }
+            if item.action == Expand {
+                n.set_expanded(state.outline.expanded)
+            }
+            if let Choose(i) = item.action {
+                n.set_selected(i == state.outline.selected)
+            }
+            if item.action == Filter {
+                n.set_value(self.query.clone())
+            }
+            if !item.action.shortcut().is_empty() {
+                n.set_keyboard_shortcut(item.action.hint())
+            }
+            if item.action == Act::Editor {
+                n.set_description(self.status.clone())
+            }
+            if Some(item.action) == state.focus.or(Some(Act::Editor)) {
+                focus = id
+            }
+            root.push_child(id);
+            nodes.push((id, n));
+        }
+        if state.overlay.is_none() {
+            let mut status = Node::new(Role::Status);
+            status.set_label(self.status.clone());
+            root.push_child(NodeId(2));
+            nodes.push((NodeId(2), status));
+            if let Some(msg) = self
+                .progress
+                .as_deref()
+                .or(state.notice.as_ref().map(|n| n.text))
+            {
+                let mut feedback = Node::new(if self.progress.is_some() {
+                    Role::ProgressIndicator
+                } else {
+                    Role::Alert
+                });
+                feedback.set_label(msg);
+                feedback.set_live(accesskit::Live::Polite);
+                root.push_child(NodeId(3));
+                nodes.push((NodeId(3), feedback))
+            }
+        }
+        nodes.push((NodeId(0), root));
+        TreeUpdate {
+            nodes,
+            tree: Some(Tree::new(NodeId(0))),
+            focus,
+        }
+    }
+}
+pub fn node_id(a: Act) -> NodeId {
+    let n = match a {
+        Choose(i) => 1000 + i as u64,
+        _ => [
+            Act::Editor,
+            Menu(File),
+            Menu(Edit),
+            Menu(Selection),
+            Menu(View),
+            Menu(Help),
+            Menu(Context),
+            New,
+            Open,
+            Folder,
+            Save,
+            SaveAs,
+            Close,
+            Quit,
+            Undo,
+            Redo,
+            Copy,
+            Cut,
+            Paste,
+            All,
+            Word,
+            Line,
+            Clear,
+            ZoomIn,
+            ZoomOut,
+            Blink,
+            Numbers,
+            About,
+            Cancel,
+            Discard,
+            Stop,
+            Vertical,
+            Horizontal,
+            Filter,
+            Expand,
+            Density(true),
+            Density(false),
+            Dismiss,
+        ]
+        .iter()
+        .position(|v| *v == a)
+        .map_or(0, |i| 10 + i as u64),
+    };
+    NodeId(n)
+}
+
+#[derive(PartialEq, Clone, Copy)]
+enum Style {
+    Quiet,
+    Primary,
+    Secondary,
+    Danger,
+}
+struct Builder<'a, 'r, 'd> {
+    dirty: bool,
+    out: &'a mut Shell,
+    layout: &'a mut Layout,
+    state: &'a State,
+    doc: &'a Document<'r, 'd>,
+    loading: bool,
+}
+impl Builder<'_, '_, '_> {
+    fn rect(&mut self, r: Rect, c: Color) {
+        self.out.draws.push(Draw::Fill(r, c))
+    }
+    fn stroke(&mut self, r: Rect, c: Color) {
+        let Rect(x, y, w, h) = r;
+        let b = (RULE * self.out.scale).round().max(1.);
+        for q in [
+            Rect(x, y, w, b),
+            Rect(x, y + h - b, w, b),
+            Rect(x, y, b, h),
+            Rect(x + w - b, y, b, h),
+        ] {
+            self.rect(q, c)
+        }
+    }
+    fn text(&mut self, r: Rect, s: &str, ty: Type, color: Color, align: f32) {
+        if s.is_empty() || r.2 <= 0. || r.3 <= 0. {
+            return;
+        }
+        let key = (ty, s.chars().take(160).collect::<String>());
+        let row = if let Some(row) = self.out.cache.get(&key) {
+            row.clone()
+        } else {
+            let (size, weight, family) = ty.metrics();
+            let f = crate::layout::Font {
+                size,
+                weight,
+                family: family.into(),
+                ..Default::default()
+            };
+            let Ok(v) = Viewport::new(1, 1, self.out.scale, f) else {
+                return;
+            };
+            let Ok(mut rows) = self.layout.shape(&v, &key.1, Wrap::None, None) else {
+                return;
+            };
+            let Some(row) = rows.pop() else { return };
+            let row = Rc::new(row);
+            if self.out.cache.len() >= 384 {
+                self.out.cache.clear()
+            }
+            self.out.cache.insert(key, row.clone());
+            row
+        };
+        let x = (r.0 + (r.2 - row.width).max(0.) * align).round();
+        let y = (r.1 + (r.3 - ty.metrics().0 * self.out.scale * 1.4) * 0.5).round();
+        self.out.draws.push(Draw::Text {
+            row,
+            x,
+            y,
+            color,
+            clip: r,
+        })
+    }
+    fn button(&mut self, a: Act, r: Rect, style: Style, role: Role, custom: Option<&str>) {
+        let z = self.out.scale;
+        let enabled =
+            a.enabled(self.doc, self.loading) && !(self.state.welcome && a.requires_document());
+        let label = custom.unwrap_or_else(|| a.label());
+        let hover = self.state.hover == Some(a);
+        let focused = self.state.focus == Some(a);
+        let active = matches!(a,Choose(i) if i==self.state.outline.selected)
+            || matches!(a,Density(c) if c==self.state.outline.compact);
+        let (mut ink, mut bg) = match style {
+            Style::Primary => (PAPER, Some(ACCENT)),
+            Style::Secondary => (TEXT, Some(RAISED)),
+            Style::Quiet => (TEXT, None),
+            Style::Danger => (PAPER, Some(ERROR)),
+        };
+        if !enabled {
+            ink = QUIET;
+            bg = None
+        } else if self.state.pressed == Some(a) {
+            bg = Some(PRESSED);
+            ink = TEXT
+        } else if hover || focused {
+            if style != Style::Primary && style != Style::Danger {
+                bg = Some(HOVER)
+            } else {
+                bg = Some(TEXT)
+            }
+        } else if active {
+            bg = Some(SELECT)
+        }
+        if let Some(c) = bg {
+            self.rect(r, c)
+        }
+        if style == Style::Secondary {
+            self.stroke(r, LINE)
+        }
+        if focused && enabled {
+            self.stroke(r.inset(-2. * z), FOCUS)
+        }
+        if matches!(a, New | Open | Folder) && self.state.welcome && role == Role::Button {
+            self.icon(a, r.0 + 17. * z, r.1 + r.3 * 0.5, ink)
+        }
+        let checked = match a {
+            Blink => Some(self.out.blink),
+            Numbers => Some(self.state.relative),
+            Density(c) => Some(c == self.state.outline.compact),
+            _ => None,
+        };
+        let list = matches!(role, Role::MenuItem | Role::TreeItem | Role::ListBoxOption);
+        let pad = SPACE[3] * z;
+        let hint = if role == Role::MenuItem {
+            a.hint()
+        } else {
+            String::new()
+        };
+        let hint_w = if hint.is_empty() { 0. } else { 92. * z };
+        let title = if a == Filter {
+            String::new()
+        } else if let Some(on) = checked {
+            format!("{}  {label}", if on { "✓" } else { "–" })
+        } else {
+            label.to_owned()
+        };
+        self.text(
+            Rect(r.0 + pad, r.1, r.2 - 2. * pad - hint_w, r.3),
+            &title,
+            Type::Body,
+            ink,
+            if list { 0. } else { 0.5 },
+        );
+        self.text(
+            Rect(r.0 + r.2 - hint_w - pad, r.1, hint_w, r.3),
+            &hint,
+            Type::Mono,
+            MUTED,
+            1.,
+        );
+        self.out.items.push(Control {
+            action: a,
+            role,
+            rect: r,
+            enabled,
+            label: label.into(),
+            checked,
+        });
+    }
+    fn icon(&mut self, a: Act, x: f32, y: f32, ink: Color) {
+        let z = self.out.scale;
+        let parts: &[[f32; 4]] = match a {
+            New => &[[-5., 0., 11., 1.], [0., -5., 1., 11.]],
+            Folder => &[
+                [-6., -4., 5., 1.],
+                [-2., -3., 9., 1.],
+                [-6., -4., 1., 9.],
+                [6., -3., 1., 8.],
+                [-6., 5., 13., 1.],
+            ],
+            Open => &[
+                [-4., -6., 9., 1.],
+                [-4., -6., 1., 13.],
+                [4., -6., 1., 13.],
+                [-4., 6., 9., 1.],
+                [-2., -2., 5., 1.],
+                [-2., 1., 5., 1.],
+            ],
+            _ => &[],
+        };
+        for [l, t, w, h] in parts {
+            self.rect(
+                Rect(
+                    (x + l * z).round(),
+                    (y + t * z).round(),
+                    (w * z).round().max(1.),
+                    (h * z).round().max(1.),
+                ),
+                ink,
+            )
+        }
+    }
+    fn header(&mut self, w: f32, z: f32) {
+        let h = self.out.editor.1;
+        self.rect(Rect(0., 0., w, h), PANEL);
+        self.rect(Rect(0., h - 1., w, 1.), LINE);
+        self.text(
+            Rect(14. * z, 0., 57. * z, h),
+            "AXIOM",
+            Type::Brand,
+            TEXT,
+            0.,
+        );
+        if self.state.gallery {
+            return;
+        }
+        let mut x = 78. * z;
+        for (m, size) in [
+            (File, 45.),
+            (Edit, 48.),
+            (Selection, 80.),
+            (View, 51.),
+            (Help, 51.),
+        ] {
+            let width = size * z;
+            if x + width > w {
+                break;
+            }
+            self.button(
+                Menu(m),
+                Rect(x, 4. * z, width, h - 8. * z),
+                Style::Quiet,
+                Role::Button,
+                None,
+            );
+            x += width;
+        }
+        if w > x + 128. * z && !self.state.welcome {
+            let name = self
+                .doc
+                .host
+                .workspace()
+                .get(self.doc.id)
+                .ok()
+                .and_then(|d| d.path())
+                .and_then(|p| p.file_name())
+                .map(|s| safe_label(&s.to_string_lossy()))
+                .unwrap_or_else(|| "Untitled".into());
+            let decorated = if self.dirty {
+                format!("●  {name}")
+            } else {
+                name
+            };
+            self.text(
+                Rect(x + 12. * z, 0., w - x - 28. * z, h),
+                &decorated,
+                Type::Body,
+                if self.dirty { WARNING } else { MUTED },
+                1.,
+            );
+        }
+    }
+    fn gutter(&mut self, f: &Frame, lines: usize, head: usize, z: f32) {
+        let Rect(left, top, width, h) = self.out.editor;
+        self.rect(Rect(0., top, left, h), PAPER);
+        self.rect(Rect(left - 1., top, 1., h), LINE);
+        for (i, row) in f.rows.iter().enumerate() {
+            let line = f.viewport.top().floor() as usize + i;
+            let n = if self.state.relative && head != line {
+                head.abs_diff(line)
+            } else {
+                line + 1
+            };
+            let y = top + row.y;
+            let height = f.viewport.height_px();
+            if head == line {
+                self.rect(Rect(0., y, left - 1., height), RAISED)
+            }
+            self.text(
+                Rect(0., y, left - 10. * z, height),
+                &n.to_string(),
+                Type::Mono,
+                if head == line { ACCENT } else { QUIET },
+                1.,
+            )
+        }
+        let long =
+            f.rows.iter().map(|r| r.row.width).fold(0f32, f32::max) + 2. * f.viewport.margin() + 2.;
+        let vh = (h / f.viewport.height_px()) as f64;
+        let total = lines as f64;
+        let rail = RAIL * z;
+        self.rect(Rect(left + width, top, rail, h), PANEL);
+        self.rect(Rect(0., top + h, self.out.width as f32, rail), PAPER);
+        self.out.vertical = 0.;
+        self.out.horizontal = 0.;
+        for (a, len, visible, total, offset) in [
+            (Vertical, h, vh, total, f.viewport.top()),
+            (
+                Horizontal,
+                width,
+                width as f64,
+                long as f64,
+                f.viewport.left() as f64,
+            ),
+        ] {
+            if visible >= total || len <= MIN_THUMB * z {
+                continue;
+            }
+            let thumb = (len * (visible / total) as f32).max(MIN_THUMB * z);
+            if thumb >= len {
+                continue;
+            }
+            let units = (total - visible) / (len - thumb) as f64;
+            let start = ((offset / units) as f32).clamp(0., len - thumb);
+            let r = if a == Vertical {
+                self.out.vertical = units;
+                Rect(left + width, top + start, rail, thumb)
+            } else {
+                self.out.horizontal = units;
+                Rect(left + start, top + h, thumb, rail)
+            };
+            self.rect(
+                r.inset(2. * z),
+                if self.state.hover == Some(a) {
+                    ACCENT
+                } else {
+                    QUIET
+                },
+            );
+            self.out.items.push(Control {
+                action: a,
+                rect: r,
+                label: a.label().into(),
+                role: Role::ScrollBar,
+                enabled: !self.loading,
+                checked: None,
+            })
+        }
+    }
+    fn welcome(&mut self, w: f32, h: f32, z: f32) {
+        self.rect(Rect(0., 0., w, h), PAPER);
+        let width = (330. * z).min(w - 24. * z);
+        let x = (w - width) * 0.5;
+        let y = ((h - 205. * z) * 0.44).max(HEADER * z);
+        self.text(Rect(x, y, width, 32. * z), "AXIOM", Type::Title, TEXT, 0.);
+        self.text(
+            Rect(x, y + 33. * z, width, 22. * z),
+            "From First Principles.",
+            Type::Body,
+            MUTED,
+            0.,
+        );
+        for (i, a) in [New, Open, Folder].into_iter().enumerate() {
+            let r = Rect(x, y + (76. + i as f32 * 38.) * z, width, 34. * z);
+            self.button(
+                a,
+                r,
+                if i == 0 {
+                    Style::Primary
+                } else {
+                    Style::Secondary
+                },
+                Role::Button,
+                None,
+            );
+        }
+    }
+    fn gallery(&mut self, w: f32, h: f32, z: f32) {
+        self.rect(Rect(0., 0., w, h), PAPER);
+        let x = 24. * z;
+        let y = 54. * z;
+        let width = (w - x * 2.).min(490. * z);
+        self.text(
+            Rect(x, y, width, 30. * z),
+            "Component review",
+            Type::Title,
+            TEXT,
+            0.,
+        );
+        let input = Rect(x, y + 40. * z, width, 32. * z);
+        let value = self.out.query.clone();
+        self.button(Filter, input, Style::Secondary, Role::TextInput, None);
+        let active = self.state.focus == Some(Filter);
+        let mut shown = value.clone();
+        if active && !self.out.composition.is_empty() {
+            shown.insert_str(self.out.head, &self.out.composition)
+        }
+        let box_ = input.inset(6. * z);
+        let placeholder = shown.is_empty() && !active;
+        self.text(
+            box_,
+            if placeholder {
+                "Filter by component number"
+            } else {
+                &shown
+            },
+            Type::Body,
+            if placeholder { QUIET } else { TEXT },
+            0.,
+        );
+        if active {
+            let mut caret = box_.0;
+            if !shown.is_empty() {
+                if let Some(Draw::Text {
+                    row,
+                    mut x,
+                    y,
+                    color,
+                    clip,
+                }) = self.out.draws.pop()
+                {
+                    let head = row
+                        .x(self.out.head + self.out.composition.len())
+                        .unwrap_or(row.width);
+                    x -= (head + 2. * z - box_.2).max(0.);
+                    caret = x + head;
+                    if let Some(r) = self.out.range.clone() {
+                        for c in &row.cells {
+                            if c.range.start < r.end.0 && c.range.end > r.start.0 {
+                                let l = (x + c.left()).max(box_.0);
+                                let end = (x + c.right()).min(box_.0 + box_.2);
+                                if l < end {
+                                    self.rect(Rect(l, box_.1, end - l, box_.3), SELECT)
+                                }
+                            }
+                        }
+                    }
+                    self.out.draws.push(Draw::Text {
+                        row,
+                        x,
+                        y,
+                        color,
+                        clip,
+                    });
+                }
+            }
+            self.rect(Rect(caret, box_.1, z, box_.3), FOCUS)
+        }
+        for (i, (a, role)) in [(Numbers, Role::CheckBox), (Blink, Role::Switch)]
+            .into_iter()
+            .enumerate()
+        {
+            self.button(
+                a,
+                Rect(
+                    x + i as f32 * width * 0.5,
+                    y + 80. * z,
+                    width * 0.5,
+                    30. * z,
+                ),
+                Style::Quiet,
+                role,
+                None,
+            )
+        }
+        for (i, a) in [Density(false), Density(true)].into_iter().enumerate() {
+            self.button(
+                a,
+                Rect(
+                    x + i as f32 * width * 0.5,
+                    y + 116. * z,
+                    width * 0.5,
+                    30. * z,
+                ),
+                Style::Quiet,
+                Role::RadioButton,
+                None,
+            )
+        }
+        self.button(
+            Expand,
+            Rect(x, y + 154. * z, width, 30. * z),
+            Style::Quiet,
+            Role::TreeItem,
+            Some(if self.state.outline.expanded {
+                "−   Components"
+            } else {
+                "+   Components"
+            }),
+        );
+        if self.state.outline.expanded {
+            let pitch = if self.state.outline.compact { 24. } else { 30. };
+            let matches = if value.is_empty() {
+                self.state.outline.visible(100000)
+            } else if let Some(n) = value
+                .trim()
+                .parse::<usize>()
+                .ok()
+                .filter(|n| (1..=100000).contains(n))
+            {
+                n - 1..n
+            } else {
+                self.text(
+                    Rect(x, y + 186. * z, width, 30. * z),
+                    "Enter a number from 1 to 100000",
+                    Type::Body,
+                    WARNING,
+                    0.,
+                );
+                0..0
+            };
+            for (j, i) in matches.enumerate() {
+                let label = format!("Component {}", i + 1);
+                self.button(
+                    Choose(i),
+                    Rect(
+                        x + 18. * z,
+                        y + (186. + pitch * j as f32) * z,
+                        width - 18. * z,
+                        pitch * z,
+                    ),
+                    Style::Quiet,
+                    Role::TreeItem,
+                    Some(&label),
+                )
+            }
+        }
+    }
+    fn overlay(&mut self, w: f32, h: f32, z: f32) {
+        let Some(o) = self.state.overlay else { return };
+        self.out.overlay_start = self.out.items.len();
+        match o {
+            Overlay::Popup(m, x, y) => {
+                let list = Act::entries(m);
+                let row = (ITEM * z).min((h - 12. * z) / list.len() as f32);
+                let r = Rect(x, y, 264. * z, row * list.len() as f32 + 10. * z).place(w, h);
+                self.rect(r, RAISED);
+                self.stroke(r, LINE);
+                for (i, a) in list.iter().copied().enumerate() {
+                    let item = Rect(
+                        r.0 + 5. * z,
+                        r.1 + 5. * z + row * i as f32,
+                        r.2 - 10. * z,
+                        row,
+                    );
+                    if matches!(a, Save | Cut | Quit | All) && i > 0 {
+                        self.rect(Rect(item.0, item.1, item.2, 1.), LINE)
+                    }
+                    let title = a
+                        .command()
+                        .and_then(|id| {
+                            self.doc
+                                .host
+                                .workspace()
+                                .get(self.doc.id)
+                                .ok()?
+                                .history()
+                                .view(ViewId(1))
+                                .ok()?
+                                .definition(id)
+                                .ok()
+                        })
+                        .map(|d| d.title);
+                    let name = if matches!(a, Undo | Redo | Word | Line | All | Clear) {
+                        title
+                    } else {
+                        None
+                    };
+                    self.button(a, item, Style::Quiet, Role::MenuItem, name);
+                }
+            }
+            Overlay::Confirm(_) | Overlay::Info => {
+                let info = matches!(o, Overlay::Info);
+                let width = (428. * z).min(w - 12. * z);
+                let height = 154. * z;
+                let x = (w - width) * 0.5;
+                let y = (h - height) * 0.5;
+                self.rect(Rect(0., 0., w, h), [0, 0, 0, 125]);
+                let r = Rect(x, y, width, height);
+                self.rect(r, RAISED);
+                self.stroke(r, QUIET);
+                self.text(
+                    Rect(x + 16. * z, y + 14. * z, width - 32. * z, 36. * z),
+                    if info { "AXIOM" } else { "Save changes?" },
+                    Type::Title,
+                    TEXT,
+                    0.,
+                );
+                self.text(
+                    Rect(x + 16. * z, y + 54. * z, width - 32. * z, 24. * z),
+                    if info {
+                        "From First Principles.    ·    Native editor"
+                    } else {
+                        "Discarding changes will lose unsaved edits."
+                    },
+                    Type::Body,
+                    MUTED,
+                    0.,
+                );
+                let actions: &[Act] = if info {
+                    &[Cancel]
+                } else {
+                    &[Discard, Cancel, Save]
+                };
+                let mut right = x + width - 14. * z;
+                for a in actions.iter().rev() {
+                    let len = if *a == Discard { 140. * z } else { 80. * z };
+                    right -= len;
+                    self.button(
+                        *a,
+                        Rect(right, y + 103. * z, len, 34. * z),
+                        match a {
+                            Discard => Style::Danger,
+                            Save => Style::Primary,
+                            _ => Style::Secondary,
+                        },
+                        Role::Button,
+                        if info { Some("Close") } else { None },
+                    );
+                    right -= 10. * z;
+                }
+            }
+        }
+    }
+}
+fn safe_label(name: &str) -> String {
+    name.chars()
+        .take(96)
+        .map(|c| {
+            if c.is_control()
+                || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{200e}'|'\u{200f}')
+            {
+                '\u{fffd}'
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+impl Shell {
+    pub fn build(
+        &mut self,
+        layout: &mut Layout,
+        state: &State,
+        e: &Document<'_, '_>,
+        f: &Frame,
+        loading: bool,
+    ) -> crate::Result<()> {
+        self.draws.clear();
+        self.items.clear();
+        self.overlay_start = 0;
+        self.presented_overlay = state.overlay;
+        let (w, h, z) = (self.width as f32, self.height as f32, self.scale);
+        let (s, set) = e.state()?;
+        let pos = s.scalar_position(set.primary().selection.head.byte)?;
+        let enc = match e.host.workspace().get(e.id)?.encoding() {
+            Encoding::Utf8 => "UTF-8",
+            Encoding::Bom => "UTF-8 BOM",
+            Encoding::Little | Encoding::RawLittle => "UTF-16 LE",
+            _ => "UTF-16 BE",
+        };
+        let d = e.host.workspace().get(e.id)?;
+        let saved = d.saved().map(|s| s.version());
+        let modified = match self.modified {
+            Some((current, base, encoding, value))
+                if current == s.version() && base == saved && encoding == d.encoding() =>
+            {
+                value
+            }
+            _ => {
+                let modified = e.dirty();
+                self.modified = Some((s.version(), saved, d.encoding(), modified));
+                modified
+            }
+        };
+        let dirty = modified && !state.welcome;
+        let count = set.cursors().len();
+        self.status = format!(
+            "Ln {}   Col {}   ·   {}   ·   {}",
+            pos.line.0 + 1,
+            pos.column.0 + 1,
+            if count == 1 {
+                enc.to_owned()
+            } else {
+                format!("{count} cursors")
+            },
+            if e.host.busy() {
+                "Saving…"
+            } else if dirty {
+                "Modified"
+            } else if d.path().is_none() {
+                "Untitled"
+            } else {
+                "Saved"
+            }
+        );
+        if state.welcome {
+            self.status = "Ready".into()
+        } else if state.gallery {
+            self.status = "Component review".into()
+        } else if w < 510. * z {
+            self.status = format!(
+                "{}:{}  ·  {}",
+                pos.line.0 + 1,
+                pos.column.0 + 1,
+                if dirty { "Modified" } else { enc }
+            )
+        }
+        if !state.gallery && !state.welcome && d.path().is_none() && !dirty && !e.host.busy() {
+            self.status.push_str(" • new")
+        }
+        let mut b = Builder {
+            out: self,
+            layout,
+            state,
+            doc: e,
+            dirty,
+            loading,
+        };
+        if state.gallery {
+            b.gallery(w, h, z)
+        } else if state.welcome {
+            b.welcome(w, h, z)
+        } else {
+            b.out.items.push(Control {
+                action: Act::Editor,
+                role: Role::MultilineTextInput,
+                rect: b.out.editor,
+                label: "Editor".into(),
+                enabled: !loading,
+                checked: None,
+            });
+            b.gutter(f, s.line_count(), pos.line.0, z)
+        }
+        b.header(w, z);
+        let y = h - FOOTER * z;
+        b.rect(Rect(0., y, w, h - y), PANEL);
+        b.rect(Rect(0., y, w, 1.), LINE);
+        let label = if state.folder {
+            "Folder  ·  Restricted"
+        } else {
+            "Local"
+        };
+        b.text(
+            Rect(12. * z, y, 125. * z, h - y),
+            label,
+            Type::Small,
+            if state.folder { WARNING } else { MUTED },
+            0.,
+        );
+        let status = b.out.status.clone();
+        b.text(
+            Rect(145. * z, y, w - 157. * z, h - y),
+            &status,
+            Type::Mono,
+            MUTED,
+            1.,
+        );
+        if let Some((msg, color, a)) =
+            b.out
+                .progress
+                .clone()
+                .map(|m| (m, ACCENT, Stop))
+                .or_else(|| {
+                    state
+                        .notice
+                        .as_ref()
+                        .map(|n| (n.text.to_owned(), n.color, Dismiss))
+                })
+        {
+            let width = (450. * z).min(w - 16. * z);
+            let r = Rect(w - width - 8. * z, y - 50. * z, width, 40. * z);
+            b.rect(r, RAISED);
+            b.stroke(r, LINE);
+            b.text(
+                Rect(r.0 + 8. * z, r.1, r.2 - 116. * z, r.3),
+                &msg,
+                Type::Small,
+                color,
+                0.,
+            );
+            b.button(
+                a,
+                Rect(r.0 + r.2 - 102. * z, r.1 + 4. * z, 98. * z, 32. * z),
+                Style::Quiet,
+                Role::Button,
+                None,
+            )
+        }
+        b.overlay(w, h, z);
+        if let Some(action) = state
+            .hover
+            .filter(|_| state.tip.is_some_and(|t| t <= Instant::now()))
+        {
+            if let Some(r) = b
+                .out
+                .items
+                .iter()
+                .find(|i| i.action == action && matches!(i.role, Role::Button))
+                .map(|i| i.rect)
+            {
+                let msg = format!("{}  {}", action.label(), action.hint());
+                let tip = Rect(r.0, r.1 + r.3 + 4. * z, 178. * z, 26. * z).place(w, h);
+                b.rect(tip, RAISED);
+                b.stroke(tip, LINE);
+                b.text(tip, &msg, Type::Small, TEXT, 0.5)
+            }
+        }
+        Ok(())
+    }
+}

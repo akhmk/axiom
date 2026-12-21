@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, feature/phase-05-text-buffer, feature/phase-06-cursor-engine, feature/phase-07-command-engine, feature/phase-08-history-engine, feature/phase-09-workspace-filesystem, feature/phase-10-async-runtime]
+    branches: [main, feature/phase-05-text-buffer, feature/phase-06-cursor-engine, feature/phase-07-command-engine, feature/phase-08-history-engine, feature/phase-09-workspace-filesystem, feature/phase-10-async-runtime, feature/phase-11-gpu-rendering]
 
 permissions:
   contents: read
@@ -58,7 +58,7 @@ jobs:
               'axiom-core' = 'ropey,unicode-segmentation'
               'axiom-bench' = 'axiom-core,axiom-workspace'
               'axiom-workspace' = 'axiom-core,chacha20poly1305,fs2,getrandom,libc,sha2,winapi-util,zeroize'
-              'axiom-desktop' = 'axiom-core,axiom-workspace,cosmic-text,pollster,unicode-segmentation,wgpu,winit'
+              'axiom-desktop' = 'accesskit,accesskit_winit,arboard,axiom-core,axiom-workspace,cosmic-text,pollster,rfd,unicode-segmentation,wgpu,winit'
             }
             if ($null -ne $p.source -or $edges -ne $expected[$p.name]) {
               throw 'Unexpected production or tooling dependency'
@@ -89,7 +89,7 @@ jobs:
           fi
           export XDG_RUNTIME_DIR
           XDG_RUNTIME_DIR="$(mktemp -d)"
-          timeout 90s xvfb-run -a ./target/release/axiom-desktop --software --vulkan --probe
+          timeout 90s xvfb-run -a ./target/release/axiom-desktop --software --vulkan --clipboard-probe
           unset DISPLAY
           weston --backend=headless-backend.so --socket=axiom-test --idle-time=0 --width=1280 --height=800 &
           compositor=$!

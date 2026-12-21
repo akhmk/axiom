@@ -32,12 +32,21 @@ impl Editor<'_, '_> {
         Ok((t.snapshot(), t.view(ViewId(1))?.view()))
     }
     pub fn dirty(&self) -> bool {
+        if let Ok(d) = self.host.workspace().get(self.id) {
+            if d.path().is_none()
+                && d.history().snapshot().is_empty()
+                && !d.history().can_undo()
+                && d.history().redo_target().is_none()
+            {
+                return false;
+            }
+        }
         self.host
             .workspace()
             .get(self.id)
             .map_or(true, |d| d.dirty())
     }
-    fn input(&self, source: Source) -> Result<Input> {
+    pub fn input(&self, source: Source) -> Result<Input> {
         let view = ViewId(1);
         let base = self
             .host
@@ -53,7 +62,7 @@ impl Editor<'_, '_> {
             millis: self.start.elapsed().as_millis() as u64,
         })
     }
-    fn call(&mut self, id: &str, arg: Arg<'_>, source: Source) -> Result<()> {
+    pub fn call(&mut self, id: &str, arg: Arg<'_>, source: Source) -> Result<()> {
         self.host.execute(
             self.id,
             self.input(source)?,

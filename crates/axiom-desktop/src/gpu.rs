@@ -153,6 +153,9 @@ struct Batch<'a> {
     q: &'a Queue,
     t: &'a Texture,
     bytes: &'a mut Vec<u8>,
+    offset: [f32; 2],
+    ink: scene::Color,
+    clip: crate::ui::Rect,
     size: [f32; 2],
     error: Option<Fault>,
     metrics: Metrics,
@@ -160,6 +163,15 @@ struct Batch<'a> {
 impl Batch<'_> {
     fn push(&mut self, [x, y, w, h]: [f32; 4], uv: [f32; 4], rgba: scene::Color) {
         let [width, height] = self.size;
+        let [l, t, cw, ch] = self.clip.array();
+        let (ox, oy) = (x + self.offset[0], y + self.offset[1]);
+        let (x, y) = (ox.max(l), oy.max(t));
+        let (w, h) = ((ox + w).min(l + cw) - x, (oy + h).min(t + ch) - y);
+        let uv = if uv[0] < 0. {
+            uv
+        } else {
+            [uv[0] + (x - ox), uv[1] + (y - oy), w, h]
+        };
         if self.error.is_some()
             || w <= 0.
             || h <= 0.
@@ -222,7 +234,7 @@ impl Canvas for Batch<'_> {
                 uv[3],
             ],
             uv,
-            if tile.color { [255; 4] } else { INK },
+            if tile.color { [255; 4] } else { self.ink },
         );
     }
 }
@@ -245,6 +257,7 @@ pub struct Options {
     pub backends: Backends,
     pub power: PowerPreference,
     pub software: bool,
+    pub capture: bool,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -252,6 +265,7 @@ impl Default for Options {
             backends: Backends::PRIMARY,
             power: PowerPreference::LowPower,
             software: false,
+            capture: false,
         }
     }
 }
@@ -354,6 +368,17 @@ impl Gpu {
             .into_iter()
             .find(TextureFormat::is_srgb)
             .ok_or(Fault::Surface)?;
+        if options.capture {
+            if !caps.usages.contains(TextureUsages::COPY_SRC)
+                || !matches!(
+                    config.format,
+                    TextureFormat::Bgra8UnormSrgb | TextureFormat::Rgba8UnormSrgb
+                )
+            {
+                return Err(Fault::Surface);
+            }
+            config.usage |= TextureUsages::COPY_SRC;
+        }
         config.present_mode = PresentMode::Fifo;
         config.desired_maximum_frame_latency = 2;
         let (device, q) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
@@ -479,9 +504,10 @@ impl Gpu {
         layout: &mut Layout,
         frame: &Frame,
         paint: &Paint<'_>,
+        v: &crate::ui::Shell,
     ) -> Result<Metrics, Fault> {
         let start = Instant::now();
-        let v = &frame.viewport;
+        use crate::ui::{Draw, Rect};
         if self.lost.load(Ordering::Acquire) {
             return Err(Fault::Device);
         }
@@ -503,11 +529,37 @@ impl Gpu {
                 q: &self.q,
                 t: &self.texture,
                 bytes: &mut self.bytes,
+                offset: [v.editor.0, v.editor.1],
+                ink: INK,
+                clip: v.editor,
                 size: [v.width as f32, v.height as f32],
                 error: None,
                 metrics: Metrics::default(),
             };
+            batch.rect([0., 0., v.editor.2, v.editor.3], crate::tokens::PAPER);
             frame.paint(paint, &mut batch).map_err(|_| Fault::Layout)?;
+            batch.offset = [0., 0.];
+            for draw in &v.draws {
+                match draw {
+                    Draw::Fill(r, c) => {
+                        batch.clip = Rect(0., 0., v.width as f32, v.height as f32);
+                        batch.rect(r.array(), *c)
+                    }
+                    Draw::Text {
+                        row,
+                        x,
+                        y,
+                        color,
+                        clip,
+                    } => {
+                        batch.clip = *clip;
+                        batch.ink = *color;
+                        for glyph in &row.glyphs {
+                            batch.glyph(glyph.physical((*x, *y + row.baseline), 1.))
+                        }
+                    }
+                }
+            }
             match batch.error {
                 None => break batch.metrics,
                 Some(Fault::AtlasFull) if !retried => {
@@ -578,9 +630,60 @@ impl Gpu {
                 pass.draw(0..4, 0..metrics.instances as u32);
             }
         }
+        let readback = if let Some(step) = v.capture {
+            if v.width > 1600
+                || v.height > 1000
+                || !self.config.usage.contains(TextureUsages::COPY_SRC)
+            {
+                return Err(Fault::Budget);
+            }
+            let pitch = (v.width * 4).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
+            let buffer = self.device.create_buffer(&BufferDescriptor {
+                label: None,
+                size: u64::from(pitch) * u64::from(v.height),
+                usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            encoder.copy_texture_to_buffer(
+                output.texture.as_image_copy(),
+                TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(pitch),
+                        rows_per_image: None,
+                    },
+                },
+                output.texture.size(),
+            );
+            Some((step, buffer, pitch))
+        } else {
+            None
+        };
         self.q.submit([encoder.finish()]);
         window.pre_present_notify();
         output.present();
+        if let Some((step, buffer, pitch)) = readback {
+            let (tx, rx) = std::sync::mpsc::sync_channel(1);
+            buffer.slice(..).map_async(MapMode::Read, move |r| {
+                let _ = tx.send(r);
+            });
+            self.device
+                .poll(PollType::Wait)
+                .map_err(|_| Fault::Device)?;
+            rx.recv()
+                .map_err(|_| Fault::Device)?
+                .map_err(|_| Fault::Device)?;
+            let pixels = buffer.slice(..).get_mapped_range();
+            crate::probe::capture(
+                step,
+                v.width,
+                v.height,
+                pitch,
+                &pixels,
+                self.config.format == TextureFormat::Bgra8UnormSrgb,
+            )?;
+        }
         if self.lost.load(Ordering::Acquire) {
             return Err(Fault::Device);
         }
