@@ -553,3 +553,48 @@ impl Stage {
         Ok(r)
     }
 }
+
+#[test]
+fn cancel_each_read_pass_and_reject_a_concurrent_writer() -> Result<()> {
+    let path = std::env::temp_dir()
+        .canonicalize()?
+        .join(format!("axiom-read-{:032x}", random()?));
+    let mut writer = options().create_new(true).write(true).open(&path)?;
+    let size = 96 * 1024;
+    writer.write_all(&vec![b'a'; size])?;
+    let len = size as u64;
+    for start in [0, len] {
+        let mut last = 0;
+        let result = load_limit(&path, None, len, |done, total| {
+            assert_eq!(total, 2 * len);
+            assert!(done >= last && done <= last + 32768);
+            last = done;
+            if done > start {
+                return Err(Error::Cancelled);
+            }
+            Ok(())
+        });
+        assert!(matches!(result, Err(Error::Cancelled)));
+        assert!(last > start && last < start + len);
+    }
+
+    // Modify through the original handle between passes without changing length.
+    let mut halfway = false;
+    let result = load_limit(&path, None, len, |done, _| {
+        if done == len {
+            if halfway {
+                use std::io::Seek;
+                writer.rewind()?;
+                writer.write_all(b"b")?;
+            }
+            halfway = true;
+        }
+        Ok(())
+    });
+    assert!(matches!(result, Err(Error::Conflict)));
+    let id = regular(&writer)?;
+    drop(writer);
+    assert_eq!(regular(&open(&path)?)?, id);
+    fs::remove_file(path)?;
+    Ok(())
+}
